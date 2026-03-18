@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { LoginScreen } from './components/LoginScreen';
 import { RegistrationScreen } from './components/RegistrationScreen';
 import { GroupChatScreen } from './components/GroupChatScreen';
+import { ScheduleScreen } from './components/ScheduleScreen';
 
 export const router = createBrowserRouter([
   {
@@ -20,6 +21,10 @@ export const router = createBrowserRouter([
       {
         path: 'chat',
         Component: GroupChatScreen,
+      },
+      {
+        path: 'schedule',
+        Component: ScheduleScreen,
       },
     ],
   },

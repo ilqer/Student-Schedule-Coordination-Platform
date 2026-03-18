@@ -31,3 +31,9 @@ docker compose exec db psql -U postgres -d cs353 -c "\d section"
 
 - Report-ready subsection: `2.3_AUTH_CHAT_SQL.md`
 - Query templates: `db/queries/auth_and_chat_queries.sql`
+
+### Section 2.3 Deliverables (Schedule Management SQL)
+
+- Report-ready subsection: `2.3_SCHEDULE_SQL.md`
+- Query templates: `db/queries/schedule_queries.sql`
+- UI mock route: `http://localhost:5173/schedule`
