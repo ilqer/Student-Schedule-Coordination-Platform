@@ -26,3 +26,8 @@ docker compose up --build
 docker compose exec db psql -U postgres -d cs353 -c "\dt"
 docker compose exec db psql -U postgres -d cs353 -c "\d section"
 ```
+
+### Section 2.3 Deliverables (Auth + Group Chat SQL)
+
+- Report-ready subsection: `2.3_AUTH_CHAT_SQL.md`
+- Query templates: `db/queries/auth_and_chat_queries.sql`

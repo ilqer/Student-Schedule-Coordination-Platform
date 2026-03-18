@@ -1,5 +1,11 @@
 # React + Vite
 
+## Project UI Guidelines
+
+- Shared primitives live in `src/components/ui/`.
+- Use these for new pages to keep spacing, colors, and controls consistent.
+- Quick reference: `src/components/ui/README.md`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
