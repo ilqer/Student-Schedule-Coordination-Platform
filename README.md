@@ -37,3 +37,9 @@ docker compose exec db psql -U postgres -d cs353 -c "\d section"
 - Report-ready subsection: `2.3_SCHEDULE_SQL.md`
 - Query templates: `db/queries/schedule_queries.sql`
 - UI mock route: `http://localhost:5173/schedule`
+
+### Section 2.3 Deliverables (Group Dynamics SQL + UI)
+
+- Query templates: `db/queries/group_dynamics_queries.sql`
+- UI route: `http://localhost:5173/groups`
+- API base: `http://localhost:8000/api/groups`

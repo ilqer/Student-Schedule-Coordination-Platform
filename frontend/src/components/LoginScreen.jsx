@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { AppCard, CenteredPage, FormField, PrimaryButton, TextInput } from './ui';
 
 export function LoginScreen() {
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (!email || !password) {
@@ -18,8 +20,35 @@ export function LoginScreen() {
     }
 
     setError('');
-    // Placeholder until backend auth endpoint is integrated.
-    console.log('Login submit:', { email });
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error || 'Login failed.');
+        return;
+      }
+
+      localStorage.setItem('student_id', body.student_id);
+      localStorage.setItem('student_email', body.email);
+      localStorage.setItem('student_name', body.name);
+      navigate('/groups');
+    } catch {
+      setError('Unable to reach server. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -61,7 +90,9 @@ export function LoginScreen() {
           </FormField>
 
           <div className="pt-2">
-            <PrimaryButton type="submit">Log in</PrimaryButton>
+            <PrimaryButton type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Logging in...' : 'Log in'}
+            </PrimaryButton>
           </div>
         </form>
 
@@ -74,4 +105,3 @@ export function LoginScreen() {
     </CenteredPage>
   );
 }
-

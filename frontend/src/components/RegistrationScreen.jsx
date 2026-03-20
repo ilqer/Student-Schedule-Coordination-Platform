@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { AppCard, CenteredPage, FormField, PrimaryButton, TextInput } from './ui';
 
 export function RegistrationScreen() {
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -12,26 +13,59 @@ export function RegistrationScreen() {
     password: '',
   });
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function updateField(field, value) {
     setFormData((current) => ({ ...current, [field]: value }));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (!formData.name || !formData.email || !formData.studentId || !formData.password) {
       setError('Please fill in all fields.');
+      setSuccess('');
       return;
     }
 
     setError('');
-    // Placeholder until backend registration endpoint is integrated.
-    console.log('Registration submit:', {
-      name: formData.name,
-      email: formData.email,
-      studentId: formData.studentId,
-    });
+    setSuccess('');
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          student_id: formData.studentId.trim(),
+          password: formData.password,
+        }),
+      });
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error || 'Registration failed.');
+        return;
+      }
+
+      setSuccess('Registration successful. Redirecting to login...');
+      setFormData({
+        name: '',
+        email: '',
+        studentId: '',
+        password: '',
+      });
+      setTimeout(() => navigate('/'), 800);
+    } catch {
+      setError('Unable to reach server. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -90,10 +124,13 @@ export function RegistrationScreen() {
               </button>
             </div>
             {error ? <p className="text-red-500 text-sm mt-1">{error}</p> : null}
+            {success ? <p className="text-emerald-600 text-sm mt-1">{success}</p> : null}
           </FormField>
 
           <div className="pt-2">
-            <PrimaryButton type="submit">Register</PrimaryButton>
+            <PrimaryButton type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Registering...' : 'Register'}
+            </PrimaryButton>
           </div>
         </form>
 
@@ -106,4 +143,3 @@ export function RegistrationScreen() {
     </CenteredPage>
   );
 }
-
