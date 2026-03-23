@@ -43,7 +43,7 @@ export function LoginScreen() {
       localStorage.setItem('student_id', body.student_id);
       localStorage.setItem('student_email', body.email);
       localStorage.setItem('student_name', body.name);
-      navigate('/groups');
+      navigate('/dashboard');
     } catch {
       setError('Unable to reach server. Please try again.');
     } finally {
