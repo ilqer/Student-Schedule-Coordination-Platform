@@ -1,0 +1,151 @@
+import { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { CalendarClock, LayoutDashboard, ListFilter, Menu, PlusCircle, UserCog, UserRoundCheck, X } from 'lucide-react';
+import { AppCard, CenteredPage, FormField, TextInput } from '../ui';
+import { useGroupWorkspace } from './context';
+
+const navItems = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/create-group', label: 'Create Group', icon: PlusCircle },
+  { to: '/find-groups', label: 'Find Groups', icon: ListFilter },
+  { to: '/member-management', label: 'Member Management', icon: UserCog },
+  { to: '/join-requests', label: 'Pending Join Requests', icon: UserRoundCheck },
+  { to: '/availability', label: 'Collective Availability', icon: CalendarClock },
+];
+
+function SidebarNav({ onNavigate }) {
+  return (
+    <nav className="space-y-1.5">
+      {navItems.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            `w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
+              isActive
+                ? 'bg-[#0D6EFD] text-white dark:bg-[#3B82F6]'
+                : 'hover:bg-[#F1F3F5] dark:hover:bg-[#2C2C2C] text-[#212529] dark:text-[#E0E0E0]'
+            }`
+          }
+        >
+          <Icon size={16} />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+export function GroupSidebarLayout({ children }) {
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { studentId, setStudentId, selectedGroupId, setSelectedGroupId, groups, message } = useGroupWorkspace();
+
+  function handleLogout() {
+    localStorage.removeItem('student_id');
+    localStorage.removeItem('student_email');
+    localStorage.removeItem('student_name');
+    navigate('/');
+  }
+
+  return (
+    <CenteredPage className="items-start py-10">
+      <div className="w-full max-w-6xl space-y-6">
+        <AppCard className="max-w-none">
+          <div className="flex flex-col lg:flex-row lg:items-end gap-4">
+            <button
+              type="button"
+              className="lg:hidden inline-flex w-fit items-center gap-2 px-3 py-2 rounded-lg text-sm border border-[#CED4DA] dark:border-[#333333]"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu size={16} />
+              Menu
+            </button>
+
+            <FormField label="Current Student ID" htmlFor="student-id">
+              <TextInput
+                id="student-id"
+                value={studentId}
+                onChange={(event) => setStudentId(event.target.value)}
+                placeholder="22000000"
+              />
+            </FormField>
+
+            <FormField label="Selected Group" htmlFor="global-selected-group">
+              <select
+                id="global-selected-group"
+                className="w-full px-4 py-2.5 rounded-lg border border-[#CED4DA] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#2C2C2C] text-[#212529] dark:text-[#E0E0E0] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:focus:ring-[#3B82F6] transition-colors"
+                value={selectedGroupId}
+                onChange={(event) => setSelectedGroupId(event.target.value)}
+              >
+                <option value="">Select a group</option>
+                {groups.map((group) => (
+                  <option key={group.group_id} value={group.group_id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+
+            <div className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
+              Demo auth context: set this value to act as a different student.
+            </div>
+          </div>
+
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3 py-1.5 rounded-lg text-sm border border-[#CED4DA] dark:border-[#333333] hover:opacity-90 transition-opacity"
+            >
+              Logout
+            </button>
+          </div>
+        </AppCard>
+
+        <div className="grid lg:grid-cols-[260px_1fr] gap-6">
+          <AppCard className="hidden lg:block max-w-none p-4">
+            <SidebarNav />
+          </AppCard>
+
+          {sidebarOpen ? (
+            <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true">
+              <div className="absolute inset-0 bg-black/35" onClick={() => setSidebarOpen(false)} />
+              <div className="absolute left-0 top-0 h-full w-72 p-4">
+                <AppCard className="max-w-none h-full p-4">
+                  <div className="flex justify-end mb-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-sm rounded border border-[#CED4DA] dark:border-[#333333]"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <X size={14} />
+                      Close
+                    </button>
+                  </div>
+                  <SidebarNav onNavigate={() => setSidebarOpen(false)} />
+                </AppCard>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-6">
+            {children}
+
+            <AppCard className="max-w-none">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">{message || 'Ready.'}</p>
+                <div className="flex gap-3 text-sm">
+                  <Link to="/" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Login</Link>
+                  <Link to="/chat" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Chat</Link>
+                  <Link to="/schedule" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Schedule</Link>
+                </div>
+              </div>
+            </AppCard>
+          </div>
+        </div>
+      </div>
+    </CenteredPage>
+  );
+}

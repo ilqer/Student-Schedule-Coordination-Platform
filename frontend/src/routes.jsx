@@ -4,7 +4,13 @@ import { LoginScreen } from './components/LoginScreen';
 import { RegistrationScreen } from './components/RegistrationScreen';
 import { GroupChatScreen } from './components/GroupChatScreen';
 import { ScheduleScreen } from './components/ScheduleScreen';
-import { GroupDynamicsScreen } from './components/GroupDynamicsScreen';
+import { GroupWorkspaceRoot } from './components/groups/GroupWorkspaceRoot';
+import { DashboardPage } from './components/groups/DashboardPage';
+import { CreateGroupPage } from './components/groups/CreateGroupPage';
+import { FindGroupsPage } from './components/groups/FindGroupsPage';
+import { MemberManagementPage } from './components/groups/MemberManagementPage';
+import { JoinRequestsPage } from './components/groups/JoinRequestsPage';
+import { AvailabilityPage } from './components/groups/AvailabilityPage';
 
 export const router = createBrowserRouter([
   {
@@ -28,8 +34,37 @@ export const router = createBrowserRouter([
         Component: ScheduleScreen,
       },
       {
-        path: 'groups',
-        Component: GroupDynamicsScreen,
+        Component: GroupWorkspaceRoot,
+        children: [
+          {
+            path: 'groups',
+            Component: DashboardPage,
+          },
+          {
+            path: 'dashboard',
+            Component: DashboardPage,
+          },
+          {
+            path: 'create-group',
+            Component: CreateGroupPage,
+          },
+          {
+            path: 'find-groups',
+            Component: FindGroupsPage,
+          },
+          {
+            path: 'member-management',
+            Component: MemberManagementPage,
+          },
+          {
+            path: 'join-requests',
+            Component: JoinRequestsPage,
+          },
+          {
+            path: 'availability',
+            Component: AvailabilityPage,
+          },
+        ],
       },
     ],
   },
