@@ -382,6 +382,52 @@ def remove_member(request, group_id):
     return JsonResponse({'status': 'removed', 'target_student_id': target_student_id})
 
 
+@csrf_exempt
+@require_http_methods(['POST'])
+def promote_member(request, group_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    acting_student_id = _student_id(request, payload)
+    target_student_id = payload.get('target_student_id')
+
+    if not acting_student_id:
+        return JsonResponse({'error': 'Missing acting student_id (X-Student-Id header or payload).'}, status=400)
+    if not target_student_id:
+        return JsonResponse({'error': 'Missing target_student_id.'}, status=400)
+    if acting_student_id == target_student_id:
+        return JsonResponse({'error': 'You are already an admin.'}, status=400)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, acting_student_id):
+                return JsonResponse({'error': 'Acting student not found.'}, status=404)
+            if not _student_exists(cursor, target_student_id):
+                return JsonResponse({'error': 'Target student not found.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            is_member, is_admin, _, _ = _group_context(cursor, group_id, acting_student_id)
+            if not is_member:
+                return JsonResponse({'error': 'You are not a member of this group.'}, status=403)
+            if not is_admin:
+                return JsonResponse({'error': 'Only admins can promote members.'}, status=403)
+
+            target_is_member, target_is_admin, _, _ = _group_context(cursor, group_id, target_student_id)
+            if not target_is_member:
+                return JsonResponse({'error': 'Target is not a member of this group.'}, status=409)
+            if target_is_admin:
+                return JsonResponse({'error': 'Target is already an admin.'}, status=409)
+
+            cursor.execute(QUERIES['add_admin_member'], {
+                'group_id': group_id,
+                'student_id': target_student_id,
+                'admin_notes': 'Promoted by another admin.',
+            })
+
+    return JsonResponse({'status': 'promoted', 'target_student_id': target_student_id})
+
+
 @require_http_methods(['GET'])
 def group_availability(request, group_id):
     student_id = _student_id(request)

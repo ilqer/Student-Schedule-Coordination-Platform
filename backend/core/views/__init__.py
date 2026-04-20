@@ -8,6 +8,7 @@ from .group_dynamics import (
     list_groups,
     list_pending_join_requests,
     remove_member,
+    promote_member,
     send_join_request,
 )
 
@@ -22,5 +23,6 @@ __all__ = [
     'list_groups',
     'list_pending_join_requests',
     'remove_member',
+    'promote_member',
     'send_join_request',
 ]

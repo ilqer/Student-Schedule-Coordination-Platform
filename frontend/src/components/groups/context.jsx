@@ -252,6 +252,23 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
+  async function handlePromoteMember(targetStudentId) {
+    if (!selectedGroupId) {
+      return;
+    }
+
+    try {
+      await apiPost(`/api/groups/${selectedGroupId}/promote-member`, studentId, {
+        target_student_id: targetStudentId,
+      });
+      setMessage(`Promoted member ${targetStudentId}.`);
+      await loadMembers(selectedGroupId);
+      await loadGroups();
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
   async function handleLoadAvailability(event) {
     event.preventDefault();
     if (!selectedGroupId) {
@@ -303,6 +320,7 @@ export function GroupWorkspaceProvider({ children }) {
     handleLeave,
     handleJoinRequestDecision,
     handleRemoveMember,
+    handlePromoteMember,
     handleLoadAvailability,
   };
 

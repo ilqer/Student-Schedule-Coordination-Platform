@@ -1,15 +1,12 @@
 import { AppCard } from '../ui';
 import { useGroupWorkspace } from './context';
-import { GroupSelectionCard } from './shared';
 
 export function JoinRequestsPage() {
   const { selectedGroup, isSelectedGroupAdmin, pendingRequests, handleJoinRequestDecision } = useGroupWorkspace();
 
   return (
-    <div className="grid lg:grid-cols-2 gap-6">
-      <GroupSelectionCard title="Pending Join Requests" />
-
-      <AppCard className="max-w-none">
+    <div>
+      <AppCard className="max-w-none w-full">
         <h2 className="text-xl font-semibold mb-4">Requests</h2>
         {!selectedGroup ? <p className="text-sm text-[#6C757D]">Select a group first.</p> : null}
         {selectedGroup && !isSelectedGroupAdmin ? (
