@@ -95,23 +95,15 @@ def create_group(request):
                     'name': name,
                     'category': category,
                     'description': description,
-                })
-                cursor.execute(QUERIES['add_group_member'], {'student_id': student_id, 'group_id': group_id})
-                cursor.execute(QUERIES['add_admin_member'], {
-                    'student_id': student_id,
-                    'group_id': group_id,
-                    'admin_notes': 'Creator assigned as admin.',
+                    'creator_id': student_id,
                 })
     except Exception as exc:
         return JsonResponse({'error': f'Failed to create group: {exc}'}, status=500)
 
     return JsonResponse({
         'group_id': group_id,
-        'name': name,
-        'category': category,
-        'description': description,
+        'status': 'created',
         'creator_student_id': student_id,
-        'creator_is_admin': True,
     }, status=201)
 
 
@@ -121,9 +113,28 @@ def list_groups(request):
     if not student_id:
         return JsonResponse({'error': 'Missing student_id (X-Student-Id header or query param).'}, status=400)
 
-    query = (request.GET.get('query') or '').strip()
-    category = (request.GET.get('category') or '').strip()
+    name = (request.GET.get('name') or '').strip()
+    category_query = (request.GET.get('category_query') or '').strip()
+    description = (request.GET.get('description') or '').strip()
     sort_by = (request.GET.get('sort_by') or 'name_asc').strip()
+
+    min_members = request.GET.get('min_members')
+    max_members = request.GET.get('max_members')
+    created_after = request.GET.get('created_after')
+    created_before = request.GET.get('created_before')
+
+    try:
+        min_members = int(min_members) if min_members else None
+    except ValueError:
+        min_members = None
+
+    try:
+        max_members = int(max_members) if max_members else None
+    except ValueError:
+        max_members = None
+
+    created_after = created_after.strip() if created_after else None
+    created_before = created_before.strip() if created_before else None
 
     if sort_by not in VALID_SORTS:
         return JsonResponse({'error': 'Invalid sort_by.'}, status=400)
@@ -134,9 +145,14 @@ def list_groups(request):
             return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
         cursor.execute(QUERIES['search_groups'], {
             'student_id': student_id,
-            'query': query,
-            'category': category,
+            'name': name,
+            'category_query': category_query,
+            'description': description,
             'sort_by': sort_by,
+            'min_members': min_members,
+            'max_members': max_members,
+            'created_after': created_after,
+            'created_before': created_before,
         })
         rows = cursor.fetchall()
         cursor.execute(QUERIES['list_group_categories'])
@@ -169,27 +185,24 @@ def send_join_request(request, group_id):
     if not student_id:
         return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
 
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            _run_index_recommendations()
-            if not _student_exists(cursor, student_id):
-                return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
-            if not _group_exists(cursor, group_id):
-                return JsonResponse({'error': 'Group not found.'}, status=404)
-            is_member = _fetch_one(cursor, 'is_group_member', {'group_id': group_id, 'student_id': student_id})
-            if is_member:
-                return JsonResponse({'error': 'You are already a member of this group.'}, status=409)
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                _run_index_recommendations()
+                if not _student_exists(cursor, student_id):
+                    return JsonResponse({'error': 'Student not found.'}, status=404)
+                if not _group_exists(cursor, group_id):
+                    return JsonResponse({'error': 'Group not found.'}, status=404)
 
-            pending = _fetch_one(cursor, 'get_pending_join_request', {'group_id': group_id, 'student_id': student_id})
-            if pending:
-                return JsonResponse({'error': 'A pending request already exists.'}, status=409)
-
-            request_id = str(uuid.uuid4())
-            cursor.execute(QUERIES['insert_join_request'], {
-                'request_id': request_id,
-                'group_id': group_id,
-                'student_id': student_id,
-            })
+                request_id = str(uuid.uuid4())
+                cursor.execute(QUERIES['insert_join_request'], {
+                    'request_id': request_id,
+                    'group_id': group_id,
+                    'student_id': student_id,
+                })
+    except Exception as exc:
+        # DB Exception from trigger arrives here
+        return JsonResponse({'error': f'{exc}'}, status=409)
 
     return JsonResponse({'request_id': request_id, 'status': 'pending'}, status=201)
 
@@ -257,15 +270,6 @@ def decide_join_request(request, group_id, request_id):
                 return JsonResponse({'error': 'Pending join request not found.'}, status=404)
 
             _, joining_student_id, _ = decision_row
-            if status == 'approved':
-                already_member = _fetch_one(
-                    cursor, 'is_group_member', {'group_id': group_id, 'student_id': joining_student_id}
-                )
-                if already_member is None:
-                    cursor.execute(
-                        QUERIES['add_group_member'],
-                        {'group_id': group_id, 'student_id': joining_student_id},
-                    )
 
     return JsonResponse({'request_id': request_id, 'status': status})
 
@@ -326,10 +330,7 @@ def leave_group(request, group_id):
                     'error': 'Last admin cannot leave while other members remain. Assign another admin first.'
                 }, status=409)
 
-            if is_admin:
-                cursor.execute(QUERIES['remove_member_admin_role'], {'group_id': group_id, 'student_id': student_id})
             cursor.execute(QUERIES['remove_group_member'], {'group_id': group_id, 'student_id': student_id})
-            cursor.execute(QUERIES['delete_group_if_empty'], {'group_id': group_id})
 
     return JsonResponse({'status': 'left'})
 
@@ -374,12 +375,89 @@ def remove_member(request, group_id):
                     'error': 'Cannot remove the last admin while other members remain.'
                 }, status=409)
 
-            if target_is_admin:
-                cursor.execute(QUERIES['remove_member_admin_role'], {'group_id': group_id, 'student_id': target_student_id})
             cursor.execute(QUERIES['remove_group_member'], {'group_id': group_id, 'student_id': target_student_id})
-            cursor.execute(QUERIES['delete_group_if_empty'], {'group_id': group_id})
 
     return JsonResponse({'status': 'removed', 'target_student_id': target_student_id})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def promote_member(request, group_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    acting_student_id = _student_id(request, payload)
+    target_student_id = payload.get('target_student_id')
+
+    if not acting_student_id:
+        return JsonResponse({'error': 'Missing acting student_id (X-Student-Id header or payload).'}, status=400)
+    if not target_student_id:
+        return JsonResponse({'error': 'Missing target_student_id.'}, status=400)
+    if acting_student_id == target_student_id:
+        return JsonResponse({'error': 'You are already an admin.'}, status=400)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, acting_student_id):
+                return JsonResponse({'error': 'Acting student not found.'}, status=404)
+            if not _student_exists(cursor, target_student_id):
+                return JsonResponse({'error': 'Target student not found.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            is_member, is_admin, _, _ = _group_context(cursor, group_id, acting_student_id)
+            if not is_member:
+                return JsonResponse({'error': 'You are not a member of this group.'}, status=403)
+            if not is_admin:
+                return JsonResponse({'error': 'Only admins can promote members.'}, status=403)
+
+            target_is_member, target_is_admin, _, _ = _group_context(cursor, group_id, target_student_id)
+            if not target_is_member:
+                return JsonResponse({'error': 'Target is not a member of this group.'}, status=409)
+            if target_is_admin:
+                return JsonResponse({'error': 'Target is already an admin.'}, status=409)
+
+            cursor.execute(QUERIES['add_admin_member'], {
+                'group_id': group_id,
+                'student_id': target_student_id,
+                'admin_notes': 'Promoted by another admin.',
+            })
+
+    return JsonResponse({'status': 'promoted', 'target_student_id': target_student_id})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def demote_self(request, group_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    student_id = _student_id(request, payload)
+
+    if not student_id:
+        return JsonResponse({'error': 'Missing student_id.'}, status=400)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, student_id):
+                return JsonResponse({'error': 'Student not found.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            is_member, is_admin, member_count, admin_count = _group_context(cursor, group_id, student_id)
+            if not is_member:
+                return JsonResponse({'error': 'You are not a member of this group.'}, status=403)
+            if not is_admin:
+                return JsonResponse({'error': 'You are not an admin.'}, status=409)
+
+            if admin_count == 1 and member_count > 1:
+                return JsonResponse({
+                    'error': 'Last admin cannot demote themselves while other members remain. Assign another admin first.'
+                }, status=409)
+
+            cursor.execute(QUERIES['remove_member_admin_role'], {'group_id': group_id, 'student_id': student_id})
+
+    return JsonResponse({'status': 'demoted'})
 
 
 @require_http_methods(['GET'])

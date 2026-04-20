@@ -7,8 +7,8 @@
 -- =========================================================
 
 -- name: create_group
-INSERT INTO "group" (group_id, name, category, description)
-VALUES (%(group_id)s, %(name)s, %(category)s, %(description)s);
+INSERT INTO "group" (group_id, name, category, description, creator_id)
+VALUES (%(group_id)s, %(name)s, %(category)s, %(description)s, %(creator_id)s);
 
 -- name: add_group_member
 INSERT INTO group_member (student_id, group_id, joined_at)
@@ -47,16 +47,22 @@ FROM "group" g
 LEFT JOIN group_member gm
   ON gm.group_id = g.group_id
 WHERE (
-    %(query)s = ''
-    OR g.name ILIKE '%%' || %(query)s || '%%'
-    OR COALESCE(g.category, '') ILIKE '%%' || %(query)s || '%%'
-    OR COALESCE(g.description, '') ILIKE '%%' || %(query)s || '%%'
-)
-AND (
-    %(category)s = ''
-    OR COALESCE(g.category, '') = %(category)s
+    %(name)s = '' OR g.name ILIKE '%%' || %(name)s || '%%'
+) AND (
+    %(category_query)s = '' OR COALESCE(g.category, '') ILIKE '%%' || %(category_query)s || '%%'
+) AND (
+    %(description)s = '' OR COALESCE(g.description, '') ILIKE '%%' || %(description)s || '%%'
 )
 GROUP BY g.group_id, g.name, g.category, g.description
+HAVING (
+    %(min_members)s IS NULL OR COUNT(DISTINCT gm.student_id) >= %(min_members)s
+) AND (
+    %(max_members)s IS NULL OR COUNT(DISTINCT gm.student_id) <= %(max_members)s
+) AND (
+    %(created_after)s IS NULL OR MIN(gm.joined_at) >= %(created_after)s::timestamp
+) AND (
+    %(created_before)s IS NULL OR MIN(gm.joined_at) <= %(created_before)s::timestamp
+)
 ORDER BY
     CASE WHEN %(sort_by)s = 'name_asc' THEN g.name END ASC,
     CASE WHEN %(sort_by)s = 'name_desc' THEN g.name END DESC,
@@ -167,13 +173,6 @@ WHERE group_id = %(group_id)s
 DELETE FROM group_member
 WHERE group_id = %(group_id)s
   AND student_id = %(student_id)s;
-
--- name: delete_group_if_empty
-DELETE FROM "group" g
-WHERE g.group_id = %(group_id)s
-  AND NOT EXISTS (
-      SELECT 1 FROM group_member gm WHERE gm.group_id = g.group_id
-  );
 
 -- =========================================================
 -- D) COLLECTIVE AVAILABILITY / CONFLICT AGGREGATION

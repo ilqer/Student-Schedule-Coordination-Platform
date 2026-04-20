@@ -1,6 +1,6 @@
 import { AppCard, FormField, PrimaryButton, TextInput } from '../ui';
 import { useGroupWorkspace } from './context';
-import { AvailabilityResultsTable, GroupSelectionCard } from './shared';
+import { AvailabilityResultsTable } from './shared';
 
 export function AvailabilityPage() {
   const { DAY_OPTIONS, availabilityForm, updateAvailabilityForm, handleLoadAvailability, availabilityRows, selectClassName } =
@@ -8,10 +8,8 @@ export function AvailabilityPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid lg:grid-cols-2 gap-6">
-        <GroupSelectionCard title="Collective Availability" />
-
-        <AppCard className="max-w-none">
+      <div>
+        <AppCard className="max-w-none w-full">
           <h2 className="text-xl font-semibold mb-4">Filters</h2>
           <form className="grid sm:grid-cols-2 gap-3" onSubmit={handleLoadAvailability}>
             <FormField label="Day" htmlFor="availability-day">

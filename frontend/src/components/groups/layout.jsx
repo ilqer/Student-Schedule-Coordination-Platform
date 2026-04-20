@@ -9,11 +9,13 @@ const navItems = [
   { to: '/create-group', label: 'Create Group', icon: PlusCircle },
   { to: '/find-groups', label: 'Find Groups', icon: ListFilter },
   { to: '/member-management', label: 'Member Management', icon: UserCog },
-  { to: '/join-requests', label: 'Pending Join Requests', icon: UserRoundCheck },
   { to: '/availability', label: 'Collective Availability', icon: CalendarClock },
 ];
 
 function SidebarNav({ onNavigate }) {
+  const { pendingRequests } = useGroupWorkspace();
+  const pendingCount = pendingRequests.length;
+
   return (
     <nav className="space-y-1.5">
       {navItems.map(({ to, label, icon: Icon }) => (
@@ -22,15 +24,25 @@ function SidebarNav({ onNavigate }) {
           to={to}
           onClick={onNavigate}
           className={({ isActive }) =>
-            `w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
+            `w-full h-12 flex items-center justify-between px-3 rounded-lg text-sm transition-colors ${
               isActive
                 ? 'bg-[#0D6EFD] text-white dark:bg-[#3B82F6]'
                 : 'hover:bg-[#F1F3F5] dark:hover:bg-[#2C2C2C] text-[#212529] dark:text-[#E0E0E0]'
             }`
           }
         >
-          <Icon size={16} />
-          <span>{label}</span>
+          <div className="flex items-center gap-2.5">
+            <Icon size={16} />
+            <span>{label}</span>
+          </div>
+          {label === 'Member Management' && pendingCount > 0 && (
+            <span className="relative flex h-5 w-5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex items-center justify-center rounded-full h-5 w-5 bg-emerald-500 text-[10px] font-bold text-white">
+                {pendingCount}
+              </span>
+            </span>
+          )}
         </NavLink>
       ))}
     </nav>

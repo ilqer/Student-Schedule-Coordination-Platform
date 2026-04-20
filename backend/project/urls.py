@@ -12,6 +12,8 @@ from core.views import (
     register_student,
     remove_member,
     send_join_request,
+    promote_member,
+    demote_self,
 )
 
 urlpatterns = [
@@ -26,5 +28,7 @@ urlpatterns = [
     path('api/groups/<str:group_id>/members', list_group_members),
     path('api/groups/<str:group_id>/leave', leave_group),
     path('api/groups/<str:group_id>/remove-member', remove_member),
+    path('api/groups/<str:group_id>/promote-member', promote_member),
+    path('api/groups/<str:group_id>/demote-self', demote_self),
     path('api/groups/<str:group_id>/availability', group_availability),
 ]
