@@ -218,3 +218,37 @@ CREATE TABLE invited_to (
         ON DELETE CASCADE 
         ON UPDATE CASCADE
 );
+
+-- =========================================================
+-- DATABASE TRIGGERS
+-- =========================================================
+
+-- Trigger: Auto-join groups when request is approved
+CREATE OR REPLACE FUNCTION trg_join_request_approved() RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status = 'approved' AND OLD.status = 'pending' THEN
+        INSERT INTO group_member (student_id, group_id, joined_at)
+        VALUES (NEW.student_id, NEW.group_id, CURRENT_TIMESTAMP);
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_join_request_approved
+AFTER UPDATE ON join_request
+FOR EACH ROW EXECUTE FUNCTION trg_join_request_approved();
+
+
+-- Trigger: Auto-delete groups when the last member is removed
+CREATE OR REPLACE FUNCTION trg_delete_empty_group() RETURNS TRIGGER AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM group_member WHERE group_id = OLD.group_id) THEN
+        DELETE FROM "group" WHERE group_id = OLD.group_id;
+    END IF;
+    RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_delete_empty_group
+AFTER DELETE ON group_member
+FOR EACH ROW EXECUTE FUNCTION trg_delete_empty_group();

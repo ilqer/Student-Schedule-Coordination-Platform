@@ -9,7 +9,7 @@ const SORT_OPTIONS = [
 ];
 
 const selectClassName =
-  'w-full px-4 py-2.5 rounded-lg border border-[#CED4DA] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#2C2C2C] text-[#212529] dark:text-[#E0E0E0] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:focus:ring-[#3B82F6] transition-colors';
+  'w-full px-4 py-2.5 rounded-lg border border-[#CED4DA] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#2C2C2C] text-[#212529] dark:text-[#E0E0E0] outline-none focus:outline-none ring-0 focus:ring-0 focus:ring-offset-0 focus:shadow-none focus:border-[#0D6EFD] dark:focus:border-[#3B82F6] transition-colors cursor-pointer';
 
 function apiGet(url, studentId) {
   return fetch(url, {
@@ -62,9 +62,14 @@ export function GroupWorkspaceProvider({ children }) {
   });
 
   const [filters, setFilters] = useState({
-    query: '',
-    category: '',
+    name: '',
+    categoryQuery: '',
+    description: '',
     sortBy: 'name_asc',
+    minMembers: '',
+    maxMembers: '',
+    createdAfter: '',
+    createdBefore: '',
   });
 
   const [availabilityForm, setAvailabilityForm] = useState({
@@ -83,6 +88,8 @@ export function GroupWorkspaceProvider({ children }) {
     () => members.some((member) => member.student_id === studentId && member.is_admin),
     [members, studentId],
   );
+
+  const adminCount = useMemo(() => members.filter((m) => m.is_admin).length, [members]);
 
   function updateCreateForm(field, value) {
     setCreateForm((current) => ({ ...current, [field]: value }));
@@ -105,9 +112,14 @@ export function GroupWorkspaceProvider({ children }) {
     try {
       const params = new URLSearchParams({
         student_id: studentId,
-        query: filters.query,
-        category: filters.category,
+        name: filters.name,
+        category_query: filters.categoryQuery,
+        description: filters.description,
         sort_by: filters.sortBy,
+        ...(filters.minMembers && { min_members: filters.minMembers }),
+        ...(filters.maxMembers && { max_members: filters.maxMembers }),
+        ...(filters.createdAfter && { created_after: filters.createdAfter }),
+        ...(filters.createdBefore && { created_before: filters.createdBefore }),
       });
       const data = await apiGet(`/api/groups?${params.toString()}`, studentId);
       setGroups(data.groups || []);
@@ -160,7 +172,17 @@ export function GroupWorkspaceProvider({ children }) {
   useEffect(() => {
     loadGroups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentId, filters.query, filters.category, filters.sortBy]);
+  }, [
+    studentId,
+    filters.name,
+    filters.categoryQuery,
+    filters.description,
+    filters.sortBy,
+    filters.minMembers,
+    filters.maxMembers,
+    filters.createdAfter,
+    filters.createdBefore,
+  ]);
 
   useEffect(() => {
     loadMembers(selectedGroupId);
@@ -269,6 +291,19 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
+  async function handleDemoteSelf() {
+    if (!selectedGroupId) return;
+
+    try {
+      await apiPost(`/api/groups/${selectedGroupId}/demote-self`, studentId, {});
+      setMessage('You have demoted yourself successfully.');
+      await loadMembers(selectedGroupId);
+      await loadGroups();
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
   async function handleLoadAvailability(event) {
     event.preventDefault();
     if (!selectedGroupId) {
@@ -321,7 +356,9 @@ export function GroupWorkspaceProvider({ children }) {
     handleJoinRequestDecision,
     handleRemoveMember,
     handlePromoteMember,
+    handleDemoteSelf,
     handleLoadAvailability,
+    adminCount,
   };
 
   return <GroupWorkspaceContext.Provider value={value}>{children}</GroupWorkspaceContext.Provider>;

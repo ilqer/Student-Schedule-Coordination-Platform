@@ -18,35 +18,80 @@ export function FindGroupsPage() {
   return (
     <AppCard className="max-w-none">
       <h2 className="text-xl font-semibold mb-4">Find Groups</h2>
-      <div className="grid sm:grid-cols-3 gap-3 mb-4">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <TextInput
-          value={filters.query}
-          onChange={(event) => updateFilter('query', event.target.value)}
-          placeholder="Search name/category/description"
+          placeholder="Search by Name..."
+          value={filters.name}
+          onChange={(event) => updateFilter('name', event.target.value)}
         />
-        <select
-          className={selectClassName}
-          value={filters.category}
-          onChange={(event) => updateFilter('category', event.target.value)}
-        >
-          <option value="">All Categories</option>
-          {categories.map((category) => (
-            <option key={category} value={category}>
-              {category}
-            </option>
-          ))}
-        </select>
+        <TextInput
+          placeholder="Search by Category..."
+          value={filters.categoryQuery}
+          onChange={(event) => updateFilter('categoryQuery', event.target.value)}
+        />
+        <TextInput
+          placeholder="Search by Description..."
+          value={filters.description}
+          onChange={(event) => updateFilter('description', event.target.value)}
+        />
         <select
           className={selectClassName}
           value={filters.sortBy}
           onChange={(event) => updateFilter('sortBy', event.target.value)}
         >
-          {SORT_OPTIONS.map((sort) => (
-            <option key={sort.value} value={sort.value}>
-              {sort.label}
-            </option>
-          ))}
+          <option value="name_asc">Name (A-Z)</option>
+          <option value="name_desc">Name (Z-A)</option>
+          <option value="member_count_desc">Popularity</option>
+          <option value="recent_activity_desc">Recent Activity</option>
         </select>
+      </div>
+
+      <div className="grid sm:grid-cols-4 gap-3 mb-4 p-3 bg-[#F8F9FA] dark:bg-[#121212] rounded-lg border border-[#CED4DA]/60 dark:border-[#333333]/60 items-center">
+        <div className="text-sm font-medium text-[#6C757D] dark:text-[#A0A0A0] col-span-4 sm:col-span-4 mb-[-4px]">
+          Advanced Filters
+        </div>
+        <TextInput
+          type="number"
+          min="1"
+          placeholder="Min Members"
+          value={filters.minMembers}
+          onChange={(event) => {
+            const val = event.target.value;
+            if (val === '' || parseInt(val) > 0) updateFilter('minMembers', val);
+          }}
+        />
+        <TextInput
+          type="number"
+          min="1"
+          placeholder="Max Members"
+          value={filters.maxMembers}
+          onChange={(event) => {
+            const val = event.target.value;
+            if (val === '' || parseInt(val) > 0) updateFilter('maxMembers', val);
+          }}
+        />
+        <div className="relative">
+          <label className="absolute -top-2 left-2 bg-[#F8F9FA] dark:bg-[#121212] px-1 text-[10px] text-[#6C757D] uppercase tracking-wide">
+            Created After
+          </label>
+          <TextInput
+            type="date"
+            className="text-sm"
+            value={filters.createdAfter}
+            onChange={(event) => updateFilter('createdAfter', event.target.value)}
+          />
+        </div>
+        <div className="relative">
+          <label className="absolute -top-2 left-2 bg-[#F8F9FA] dark:bg-[#121212] px-1 text-[10px] text-[#6C757D] uppercase tracking-wide">
+            Created Before
+          </label>
+          <TextInput
+            type="date"
+            className="text-sm"
+            value={filters.createdBefore}
+            onChange={(event) => updateFilter('createdBefore', event.target.value)}
+          />
+        </div>
       </div>
 
       <div className="space-y-3 max-h-[32rem] overflow-y-auto pr-1">
