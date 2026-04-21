@@ -521,3 +521,88 @@ def group_availability(request, group_id):
         'slot_minutes': slot_minutes,
         'intervals': intervals,
     })
+
+
+@require_http_methods(['GET'])
+def group_report(request):
+    student_id = _student_id(request)
+    if not student_id:
+        return JsonResponse({'error': 'Missing student_id (X-Student-Id header).'}, status=400)
+
+    group_id = request.GET.get('group_id')
+    group_id = group_id.strip() if group_id else None
+
+    with connection.cursor() as cursor:
+        if not _student_exists(cursor, student_id):
+            return JsonResponse({'error': 'Student not found.'}, status=404)
+
+        # 1. Global Admin Check: If not a global admin anywhere, completely lock them out
+        is_global_admin = _fetch_one(cursor, 'is_global_admin', {'student_id': student_id}) is not None
+        if not is_global_admin:
+            return JsonResponse({'error': 'Access Denied: You must be an admin to view detailed reports.'}, status=403)
+
+        # 2. Global Stats Execute
+        cursor.execute(QUERIES['get_global_report_stats'])
+        global_rows = cursor.fetchall()
+        global_stats = []
+        for row in global_rows:
+            global_stats.append({
+                'category': row[0],
+                'num_groups': row[1],
+                'min_members': row[2],
+                'max_members': row[3],
+                'avg_members': float(row[4]) if row[4] is not None else 0.0,
+            })
+
+        response_data = {
+            'is_global_admin': True,
+            'global_stats': global_stats,
+            'local_stats': None
+        }
+
+        # 3. Local Group Stats (Conditional)
+        if group_id:
+            # Check if valid group
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Selected Group not found.'}, status=404)
+                
+            cursor.execute(QUERIES['get_group_basic_info'], {'group_id': group_id})
+            basic_row = cursor.fetchone()
+            if not basic_row:
+                return JsonResponse({'error': 'Group basic info missing.'}, status=500)
+            
+            basic_info = {
+                'name': basic_row[0],
+                'category': basic_row[1],
+                'description': basic_row[2],
+                'total_size': basic_row[3],
+            }
+
+            is_member = _fetch_one(cursor, 'is_group_member', {'group_id': group_id, 'student_id': student_id}) is not None
+            is_local_admin = _fetch_one(cursor, 'is_group_admin', {'group_id': group_id, 'student_id': student_id}) is not None
+
+            local_stats = {
+                'basic_info': basic_info,
+                'is_member': is_member,
+                'is_admin': is_local_admin,
+                'engagement': None
+            }
+
+            # If local admin, unleash the engagement profile complex report
+            if is_local_admin:
+                cursor.execute(QUERIES['get_specific_group_report_stats'], {'group_id': group_id})
+                eng_rows = cursor.fetchall()
+                engagement = []
+                for row in eng_rows:
+                    engagement.append({
+                        'local_role': row[0],
+                        'people_count': row[1],
+                        'min_groups_joined': row[2],
+                        'max_groups_joined': row[3],
+                        'avg_groups_joined': float(row[4]) if row[4] is not None else 0.0,
+                    })
+                local_stats['engagement'] = engagement
+
+            response_data['local_stats'] = local_stats
+
+    return JsonResponse(response_data)

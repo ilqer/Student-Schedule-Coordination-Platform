@@ -11,6 +11,7 @@ import { FindGroupsPage } from './components/groups/FindGroupsPage';
 import { MemberManagementPage } from './components/groups/MemberManagementPage';
 import { JoinRequestsPage } from './components/groups/JoinRequestsPage';
 import { AvailabilityPage } from './components/groups/AvailabilityPage';
+import { DetailedReportPage } from './components/groups/DetailedReportPage';
 
 export const router = createBrowserRouter([
   {
@@ -63,6 +64,10 @@ export const router = createBrowserRouter([
           {
             path: 'availability',
             Component: AvailabilityPage,
+          },
+          {
+            path: 'detailed-report',
+            Component: DetailedReportPage,
           },
         ],
       },

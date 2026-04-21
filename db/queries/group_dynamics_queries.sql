@@ -328,3 +328,55 @@ ON takes (student_id, course_code, section_id);
 -- name: idx_personal_event_student
 CREATE INDEX IF NOT EXISTS idx_personal_event_student
 ON personal_event (student_id, event_id);
+
+-- =========================================================
+-- F) DETAILED REPORTS (COMPLEX COMPLIANT)
+-- =========================================================
+
+-- name: is_global_admin
+SELECT 1 FROM admin_member WHERE student_id = %(student_id)s LIMIT 1;
+
+-- name: get_group_basic_info
+SELECT name, category, description,
+  (SELECT COUNT(*) FROM group_member WHERE group_id = %(group_id)s) as total_size
+FROM "group" WHERE group_id = %(group_id)s;
+
+-- name: get_global_report_stats
+WITH group_counts AS (
+    SELECT 
+        g.group_id, 
+        COALESCE(g.category, 'Uncategorized') as category, 
+        COUNT(gm.student_id) as member_count
+    FROM "group" g
+    LEFT JOIN group_member gm ON g.group_id = gm.group_id
+    GROUP BY g.group_id, g.category
+)
+SELECT 
+    category, 
+    COUNT(group_id) as num_groups, 
+    MIN(member_count) as min_members, 
+    MAX(member_count) as max_members, 
+    ROUND(AVG(member_count), 1) as avg_members
+FROM group_counts 
+GROUP BY category 
+ORDER BY num_groups DESC;
+
+-- name: get_specific_group_report_stats
+WITH member_platform_stats AS (
+    SELECT 
+        gm_local.student_id,
+        CASE WHEN am.student_id IS NOT NULL THEN 'Admin' ELSE 'Member' END as local_role,
+        (SELECT COUNT(*) FROM group_member gm_global WHERE gm_global.student_id = gm_local.student_id) as total_groups_joined
+    FROM group_member gm_local
+    LEFT JOIN admin_member am ON gm_local.group_id = am.group_id AND gm_local.student_id = am.student_id
+    WHERE gm_local.group_id = %(group_id)s
+)
+SELECT 
+    local_role, 
+    COUNT(*) as people_count, 
+    MIN(total_groups_joined) as min_groups_joined, 
+    MAX(total_groups_joined) as max_groups_joined, 
+    ROUND(AVG(total_groups_joined), 1) as avg_groups_joined
+FROM member_platform_stats 
+GROUP BY local_role
+ORDER BY local_role;
