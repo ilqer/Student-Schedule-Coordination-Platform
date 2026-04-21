@@ -11,6 +11,7 @@ from .group_dynamics import (
     promote_member,
     demote_self,
     send_join_request,
+    group_report,
 )
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     'promote_member',
     'demote_self',
     'send_join_request',
+    'group_report',
 ]
