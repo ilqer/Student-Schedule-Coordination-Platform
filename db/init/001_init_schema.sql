@@ -25,6 +25,8 @@ CREATE TABLE section (
     instructor VARCHAR(255),
     quota INT,
     
+    CONSTRAINT section_quota_nonnegative CHECK (quota >= 0),
+    
     -- Composite Primary Key (Weak Entity Rule)
     PRIMARY KEY (course_code, section_id),
     
@@ -43,6 +45,9 @@ CREATE TABLE schedule_slot (
     end_time TIME,
     room VARCHAR(50),
     type VARCHAR(50), -- e.g., 'cl_lab_LL', 'cl_lecture'
+    
+    -- Ensures every slot has a valid time interval
+    CONSTRAINT schedule_slot_valid_time CHECK (end_time > start_time),
     
     -- Composite Primary Key cascading down from Course -> Section -> Slot
     PRIMARY KEY (course_code, section_id, slot_id),
@@ -132,7 +137,7 @@ CREATE TABLE join_request (
 
 CREATE TABLE group_member (
     student_id VARCHAR(50),
-    group_id VARCHAR(50),
+    group_id VARCHAR(50) NOT NULL,
     joined_at TIMESTAMP,
     
     -- Composite Primary Key (Weak Entity Rule)
@@ -223,6 +228,40 @@ CREATE TABLE invited_to (
 -- DATABASE TRIGGERS
 -- =========================================================
 
+-- Trigger: Prevent a student from taking sections with overlapping schedule slots
+CREATE OR REPLACE FUNCTION trg_prevent_takes_overlap() RETURNS TRIGGER AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM schedule_slot new_slot
+        JOIN schedule_slot existing_slot
+          ON existing_slot.day = new_slot.day
+         AND new_slot.start_time < existing_slot.end_time
+         AND new_slot.end_time > existing_slot.start_time
+        JOIN takes t
+          ON t.course_code = existing_slot.course_code
+         AND t.section_id = existing_slot.section_id
+        WHERE new_slot.course_code = NEW.course_code
+          AND new_slot.section_id = NEW.section_id
+          AND t.student_id = NEW.student_id
+          AND (
+              TG_OP <> 'UPDATE'
+              OR t.course_code <> OLD.course_code
+              OR t.section_id <> OLD.section_id
+          )
+    ) THEN
+        RAISE EXCEPTION 'Enrollment blocked: section %-% overlaps with an existing schedule for student %',
+            NEW.course_code, NEW.section_id, NEW.student_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_prevent_takes_overlap
+BEFORE INSERT OR UPDATE ON takes
+FOR EACH ROW EXECUTE FUNCTION trg_prevent_takes_overlap();
+
 -- Trigger: Auto-join groups when request is approved
 CREATE OR REPLACE FUNCTION trg_join_request_approved() RETURNS TRIGGER AS $$
 BEGIN
@@ -251,4 +290,4 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trigger_delete_empty_group
 AFTER DELETE ON group_member
-FOR EACH ROW EXECUTE FUNCTION trg_delete_empty_group();
+FOR EACH ROW EXECUTE FUNCTION trg_delete_empty_group();
