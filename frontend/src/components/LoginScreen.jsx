@@ -54,7 +54,7 @@ export function LoginScreen() {
   return (
     <CenteredPage>
       <AppCard>
-        <h1 className="text-2xl font-bold text-center text-[#212529] dark:text-[#E0E0E0] mb-8">Welcome Back</h1>
+        <h1 className="text-2xl font-bold text-center text-[#212529] dark:text-[#E0E0E0] mb-8">Log In</h1>
 
         <form className="space-y-5" onSubmit={handleSubmit}>
           <FormField label="Email" htmlFor="login-email">

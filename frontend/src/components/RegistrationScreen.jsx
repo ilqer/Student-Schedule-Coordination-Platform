@@ -29,6 +29,31 @@ export function RegistrationScreen() {
       return;
     }
 
+    if (formData.name.trim().length < 3 || formData.name.trim().length > 18) {
+      setError('Name must be between 3 and 18 characters.');
+      setSuccess('');
+      return;
+    }
+
+    if (formData.password.length < 6 || formData.password.length > 18) {
+      setError('Password must be between 6 and 18 characters.');
+      setSuccess('');
+      return;
+    }
+
+    const emailDomain = formData.email.trim().split('@')[1];
+    if (emailDomain !== 'bilkent.edu.tr' && emailDomain !== 'ug.bilkent.edu.tr' && emailDomain !== 'alumni.bilkent.edu.tr') {
+      setError('Please use a valid Bilkent email address (e.g., @ug.bilkent.edu.tr).');
+      setSuccess('');
+      return;
+    }
+
+    if (!/^\d{8}$/.test(formData.studentId.trim())) {
+      setError('Student ID must be exactly 8 digits.');
+      setSuccess('');
+      return;
+    }
+
     setError('');
     setSuccess('');
     setIsSubmitting(true);

@@ -31,6 +31,12 @@ def register_student(request):
     if not student_id or not email or not name or not password:
         return JsonResponse({'error': 'student_id, email, name, and password are required.'}, status=400)
 
+    if len(name) < 3 or len(name) > 18:
+        return JsonResponse({'error': 'Name must be between 3 and 18 characters.'}, status=400)
+
+    if len(password) < 6 or len(password) > 18:
+        return JsonResponse({'error': 'Password must be between 6 and 18 characters.'}, status=400)
+
     password_hash = make_password(password)
 
     with transaction.atomic():
@@ -42,6 +48,10 @@ def register_student(request):
             cursor.execute('SELECT 1 FROM student WHERE student_id = %s;', [student_id])
             if cursor.fetchone() is not None:
                 return JsonResponse({'error': 'Student ID already exists.'}, status=409)
+
+            cursor.execute('SELECT 1 FROM student WHERE name = %s;', [name])
+            if cursor.fetchone() is not None:
+                return JsonResponse({'error': 'Name already exists.'}, status=409)
 
             cursor.execute(
                 '''
@@ -87,11 +97,11 @@ def login_student(request):
         row = cursor.fetchone()
 
     if row is None:
-        return JsonResponse({'error': 'Invalid email or password.'}, status=401)
+        return JsonResponse({'error': 'Wrong email or password.'}, status=401)
 
     student_id, db_email, name, password_hash = row
     if not check_password(password, password_hash):
-        return JsonResponse({'error': 'Invalid email or password.'}, status=401)
+        return JsonResponse({'error': 'Wrong email or password.'}, status=401)
 
     return JsonResponse(
         {
