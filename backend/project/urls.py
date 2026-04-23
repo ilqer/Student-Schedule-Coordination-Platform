@@ -1,8 +1,14 @@
 from django.contrib import admin
 from django.urls import path
 from core.views import (
+    add_course,
+    add_event,
     create_group,
     decide_join_request,
+    remove_course,
+    remove_event,
+    schedule_overview,
+    search_courses,
     group_availability,
     leave_group,
     login_student,
@@ -15,12 +21,22 @@ from core.views import (
     promote_member,
     demote_self,
     group_report,
+    update_course,
+    update_event,
 )
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/register', register_student),
     path('api/auth/login', login_student),
+    path('api/schedule/courses', search_courses),
+    path('api/schedule', schedule_overview),
+    path('api/schedule/courses/add', add_course),
+    path('api/schedule/courses/update', update_course),
+    path('api/schedule/courses/remove', remove_course),
+    path('api/schedule/events/add', add_event),
+    path('api/schedule/events/<str:event_id>/update', update_event),
+    path('api/schedule/events/<str:event_id>/remove', remove_event),
     path('api/groups', list_groups),
     path('api/groups/create', create_group),
     path('api/groups/<str:group_id>/join-requests', send_join_request),

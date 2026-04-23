@@ -13,6 +13,16 @@ from .group_dynamics import (
     send_join_request,
     group_report,
 )
+from .schedule import (
+    add_course,
+    add_event,
+    remove_course,
+    remove_event,
+    schedule_overview,
+    search_courses,
+    update_course,
+    update_event,
+)
 
 __all__ = [
     'login_student',
@@ -29,4 +39,12 @@ __all__ = [
     'demote_self',
     'send_join_request',
     'group_report',
+    'search_courses',
+    'schedule_overview',
+    'add_course',
+    'update_course',
+    'remove_course',
+    'add_event',
+    'update_event',
+    'remove_event',
 ]
