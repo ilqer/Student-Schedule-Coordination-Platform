@@ -40,9 +40,9 @@ export function LoginScreen() {
         return;
       }
 
-      localStorage.setItem('student_id', body.student_id);
-      localStorage.setItem('student_email', body.email);
-      localStorage.setItem('student_name', body.name);
+      sessionStorage.setItem('student_id', body.student_id);
+      sessionStorage.setItem('student_email', body.email);
+      sessionStorage.setItem('student_name', body.name);
       navigate('/dashboard');
     } catch {
       setError('Unable to reach server. Please try again.');

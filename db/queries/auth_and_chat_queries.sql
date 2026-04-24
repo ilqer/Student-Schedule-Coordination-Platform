@@ -98,7 +98,8 @@ ORDER BY m.timestamp ASC, m.message_id ASC;
 -- B6) Optional message edit by original sender
 UPDATE message
 SET content = $1,
-    timestamp = CURRENT_TIMESTAMP
+    timestamp = CURRENT_TIMESTAMP,
+    is_edited = TRUE
 WHERE message_id = $2
   AND student_id = $3
   AND group_id = $4;

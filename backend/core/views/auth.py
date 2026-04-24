@@ -97,11 +97,11 @@ def login_student(request):
         row = cursor.fetchone()
 
     if row is None:
-        return JsonResponse({'error': 'Wrong email or password.'}, status=401)
+        return JsonResponse({'error': 'Invalid email or password.'}, status=401)
 
     student_id, db_email, name, password_hash = row
     if not check_password(password, password_hash):
-        return JsonResponse({'error': 'Wrong email or password.'}, status=401)
+        return JsonResponse({'error': 'Invalid email or password.'}, status=401)
 
     return JsonResponse(
         {

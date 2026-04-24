@@ -47,7 +47,7 @@ function apiPost(url, studentId, payload) {
 
 export function GroupDynamicsScreen() {
   const navigate = useNavigate();
-  const [studentId, setStudentId] = useState(() => localStorage.getItem('student_id') || '22000000');
+  const [studentId, setStudentId] = useState(() => sessionStorage.getItem('student_id') || '');
   const [groups, setGroups] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
@@ -274,9 +274,9 @@ export function GroupDynamicsScreen() {
   }
 
   function handleLogout() {
-    localStorage.removeItem('student_id');
-    localStorage.removeItem('student_email');
-    localStorage.removeItem('student_name');
+    sessionStorage.removeItem('student_id');
+    sessionStorage.removeItem('student_email');
+    sessionStorage.removeItem('student_name');
     navigate('/');
   }
 
@@ -285,17 +285,18 @@ export function GroupDynamicsScreen() {
       <div className="w-full max-w-6xl space-y-6">
         <AppCard className="max-w-none">
           <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-            <FormField label="Current Student ID" htmlFor="student-id">
+            <FormField label="Current User" htmlFor="student-id">
               <TextInput
                 id="student-id"
-                value={studentId}
-                onChange={(event) => setStudentId(event.target.value)}
-                placeholder="22000000"
+                value={sessionStorage.getItem('student_name') || studentId}
+                disabled
+                className="bg-[#F1F3F5] text-[#6C757D] dark:bg-[#333333] dark:text-[#A0A0A0] cursor-not-allowed"
+                readOnly
               />
             </FormField>
             <div className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-              Demo auth context: set this value to act as a different student.
-            </div>
+            You are securely logged into your student session.
+        </div>
           </div>
           <div className="mt-4 flex justify-end">
             <button
@@ -599,11 +600,9 @@ export function GroupDynamicsScreen() {
 
         <AppCard className="max-w-none">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">{message || 'Ready.'}</p>
+            <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">{message || ''}</p>
             <div className="flex gap-3 text-sm">
-              <Link to="/" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Login</Link>
-              <Link to="/chat" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Chat</Link>
-              <Link to="/schedule" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Schedule</Link>
+              <Link to={selectedGroupId ? `/chat?group_id=${selectedGroupId}` : "/chat"} className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Chat</Link>
             </div>
           </div>
         </AppCard>

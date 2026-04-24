@@ -157,7 +157,8 @@ CREATE TABLE message (
     message_id VARCHAR(50) PRIMARY KEY,
     content TEXT NOT NULL,
     timestamp TIMESTAMP,
-    
+    is_edited BOOLEAN DEFAULT FALSE,
+
     -- Composite Foreign Key mapped from group_member
     student_id VARCHAR(50) NOT NULL,
     group_id VARCHAR(50) NOT NULL,
