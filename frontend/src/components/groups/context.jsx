@@ -46,7 +46,7 @@ function apiPost(url, studentId, payload) {
 const GroupWorkspaceContext = createContext(null);
 
 export function GroupWorkspaceProvider({ children }) {
-  const [studentId, setStudentId] = useState(() => localStorage.getItem('student_id') || '22000000');
+  const [studentId, setStudentId] = useState(() => sessionStorage.getItem('student_id') || '');
   const [groups, setGroups] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');

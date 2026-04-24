@@ -56,9 +56,9 @@ export function GroupSidebarLayout({ children }) {
   const { studentId, setStudentId, selectedGroupId, setSelectedGroupId, groups, message } = useGroupWorkspace();
 
   function handleLogout() {
-    localStorage.removeItem('student_id');
-    localStorage.removeItem('student_email');
-    localStorage.removeItem('student_name');
+    sessionStorage.removeItem('student_id');
+    sessionStorage.removeItem('student_email');
+    sessionStorage.removeItem('student_name');
     navigate('/');
   }
 
@@ -76,12 +76,13 @@ export function GroupSidebarLayout({ children }) {
               Menu
             </button>
 
-            <FormField label="Current Student ID" htmlFor="student-id">
+            <FormField label="Current User" htmlFor="student-id">
               <TextInput
                 id="student-id"
-                value={studentId}
-                onChange={(event) => setStudentId(event.target.value)}
-                placeholder="22000000"
+                value={sessionStorage.getItem('student_name') || studentId}
+                disabled
+                className="bg-[#F1F3F5] text-[#6C757D] dark:bg-[#333333] dark:text-[#A0A0A0] cursor-not-allowed"
+                readOnly
               />
             </FormField>
 
@@ -102,7 +103,7 @@ export function GroupSidebarLayout({ children }) {
             </FormField>
 
             <div className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-              Demo auth context: set this value to act as a different student.
+              You are securely logged into your student session.
             </div>
           </div>
 
@@ -148,11 +149,9 @@ export function GroupSidebarLayout({ children }) {
 
             <AppCard className="max-w-none">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">{message || 'Ready.'}</p>
+                <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">{message || ''}</p>
                 <div className="flex gap-3 text-sm">
-                  <Link to="/" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Login</Link>
-                  <Link to="/chat" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Chat</Link>
-                  <Link to="/schedule" className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Schedule</Link>
+                  <Link to={selectedGroupId ? `/chat?group_id=${selectedGroupId}` : "/chat"} className="text-[#0D6EFD] dark:text-[#3B82F6] hover:underline">Chat</Link>
                 </div>
               </div>
             </AppCard>
