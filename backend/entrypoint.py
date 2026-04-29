@@ -32,4 +32,8 @@ if __name__ == '__main__':
     
     run_migrations()
     create_superuser()
+    
+    print("Loading courses data...")
+    execute_from_command_line(['manage.py', 'load_courses'])
+    
     run_server()

@@ -1,326 +1,294 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarDays, Clock3, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, CalendarDays, Clock3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { PrimaryButton, TextInput } from './ui';
-
-const COURSE_CATALOG = [
-  {
-    id: 'CS353-001',
-    courseCode: 'CS 353',
-    title: 'Database Systems',
-    dept: 'CS',
-    instructor: 'S. Acar',
-    credits: 4,
-    slots: [
-      { day: 'Tue', start: '10:40', end: '12:30' },
-      { day: 'Thu', start: '10:40', end: '12:30' },
-    ],
-  },
-  {
-    id: 'CS342-001',
-    courseCode: 'CS 342',
-    title: 'Operating Systems',
-    dept: 'CS',
-    instructor: 'B. Gursoy',
-    credits: 4,
-    slots: [
-      { day: 'Mon', start: '13:40', end: '15:30' },
-      { day: 'Wed', start: '13:40', end: '15:30' },
-    ],
-  },
-  {
-    id: 'MATH241-002',
-    courseCode: 'MATH 241',
-    title: 'Discrete Mathematics',
-    dept: 'MATH',
-    instructor: 'A. Kaplan',
-    credits: 3,
-    slots: [
-      { day: 'Tue', start: '15:40', end: '16:30' },
-      { day: 'Thu', start: '15:40', end: '16:30' },
-    ],
-  },
-  {
-    id: 'IE306-001',
-    courseCode: 'IE 306',
-    title: 'Systems Simulation',
-    dept: 'IE',
-    instructor: 'E. Ucar',
-    credits: 3,
-    slots: [{ day: 'Fri', start: '09:40', end: '12:30' }],
-  },
-];
-
-const INITIAL_COURSE_IDS = ['CS342-001'];
-
-const INITIAL_EVENTS = [
-  {
-    id: 'event-1',
-    title: 'Project sync',
-    kind: 'one-time',
-    date: '2026-03-24',
-    start: '15:00',
-    end: '16:00',
-    note: 'Meet with teammates before demo.',
-  },
-  {
-    id: 'event-2',
-    title: 'Gym',
-    kind: 'weekly',
-    byDays: ['Thu'],
-    start: '18:00',
-    end: '19:00',
-    note: 'Recurring personal event.',
-  },
-];
+import { apiDelete, apiGet, apiPost } from '../utils/api';
 
 const DAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const selectClassName =
+  'w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-2.5 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]';
+const eventFormDefaults = {
+  title: '',
+  kind: 'one-time',
+  date: '',
+  byDays: ['Tue'],
+  startTime: '14:40',
+  endTime: '15:30',
+  note: '',
+};
 
 function toMinutes(value) {
   const [hours, minutes] = value.split(':').map(Number);
   return hours * 60 + minutes;
 }
 
-function isTimeOverlap(startA, endA, startB, endB) {
-  return toMinutes(startA) < toMinutes(endB) && toMinutes(endA) > toMinutes(startB);
-}
-
-function getDayFromDate(date) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
-}
-
-function getEventDays(event) {
-  if (event.kind === 'weekly') {
-    return event.byDays;
-  }
-
-  return event.date ? [getDayFromDate(event.date)] : [];
+function courseKey(courseCode, sectionId) {
+  return `${courseCode}::${sectionId}`;
 }
 
 function formatEventLabel(event) {
   if (event.kind === 'weekly') {
-    return `Weekly • ${event.byDays.join(', ')} • ${event.start}-${event.end}`;
+    const days = (event.by_days || []).join(', ') || 'No day';
+    return `Weekly - ${days} - ${event.start_time}-${event.end_time}`;
   }
 
-  return `${event.date} • ${event.start}-${event.end}`;
+  const dayText = event.date || 'No date';
+  return `${dayText} - ${event.start_time}-${event.end_time}`;
 }
 
-function formatSlots(slots) {
-  return slots.map((slot) => `${slot.day} ${slot.start}-${slot.end}`).join(' • ');
+function formatConflict(conflict) {
+  const typeLabel =
+    conflict.type === 'course'
+      ? 'Course'
+      : conflict.type === 'one_time_event' || conflict.type === 'one-time-event'
+        ? 'One-time event'
+        : 'Periodic event';
+
+  if (conflict.day && conflict.start_time && conflict.end_time) {
+    return `${typeLabel} ${conflict.conflicting_id} on ${conflict.day} (${conflict.start_time}-${conflict.end_time})`;
+  }
+
+  return `${typeLabel} ${conflict.conflicting_id}`;
 }
 
-function matchesFilters(course, filters) {
-  const query = filters.query.trim().toLowerCase();
-  const matchesQuery =
-    !query ||
-    course.courseCode.toLowerCase().includes(query) ||
-    course.title.toLowerCase().includes(query) ||
-    course.instructor.toLowerCase().includes(query);
-  const matchesDept = !filters.dept || course.dept === filters.dept;
-  const matchesDay = !filters.day || course.slots.some((slot) => slot.day === filters.day);
-  const matchesStartAfter = !filters.startAfter || course.slots.some((slot) => slot.start >= filters.startAfter);
+function normalizeFeedbackType(type) {
+  if (type === 'success') {
+    return 'success';
+  }
 
-  return matchesQuery && matchesDept && matchesDay && matchesStartAfter;
-}
-
-function intersectsOnDay(daysA, daysB) {
-  return daysA.filter((day) => daysB.includes(day));
+  return 'error';
 }
 
 export function ScheduleScreen() {
+  const [studentId] = useState(() => localStorage.getItem('student_id') || '');
   const [filters, setFilters] = useState({
     query: '',
     dept: '',
     day: '',
     startAfter: '',
   });
-  const [selectedCourseIds, setSelectedCourseIds] = useState(INITIAL_COURSE_IDS);
-  const [personalEvents, setPersonalEvents] = useState(INITIAL_EVENTS);
-  const [feedback, setFeedback] = useState('');
-  const [eventForm, setEventForm] = useState({
-    title: '',
-    kind: 'one-time',
-    date: '2026-03-26',
-    byDays: ['Tue'],
-    start: '14:40',
-    end: '15:30',
-    note: '',
-  });
+  const [courseResults, setCourseResults] = useState([]);
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
+  const [personalEvents, setPersonalEvents] = useState([]);
+  const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [conflicts, setConflicts] = useState([]);
+  const [isScheduleLoading, setIsScheduleLoading] = useState(true);
+  const [isCourseSearchLoading, setIsCourseSearchLoading] = useState(true);
+  const [courseActionKey, setCourseActionKey] = useState('');
+  const [eventActionId, setEventActionId] = useState('');
+  const [isEventSubmitting, setIsEventSubmitting] = useState(false);
+  const [eventForm, setEventForm] = useState(eventFormDefaults);
 
-  const selectedCourses = COURSE_CATALOG.filter((course) => selectedCourseIds.includes(course.id));
-  const filteredCourses = COURSE_CATALOG.filter((course) => matchesFilters(course, filters));
+  const enrolledCourseKeys = useMemo(
+    () => new Set(enrolledCourses.map((course) => courseKey(course.course_code, course.section_id))),
+    [enrolledCourses],
+  );
 
-  function updateFilter(field, value) {
+  const deptOptions = useMemo(() => {
+    const mergedDepartments = [...courseResults, ...enrolledCourses]
+      .map((course) => course.dept_code)
+      .filter(Boolean)
+      .filter((value, index, array) => array.indexOf(value) === index);
+
+    return mergedDepartments.sort((left, right) => left.localeCompare(right));
+  }, [courseResults, enrolledCourses]);
+
+  const updateFilter = useCallback((field, value) => {
     setFilters((current) => ({ ...current, [field]: value }));
-  }
+  }, []);
 
-  function updateEventForm(field, value) {
+  const updateEventForm = useCallback((field, value) => {
     setEventForm((current) => ({ ...current, [field]: value }));
-  }
+  }, []);
 
-  function toggleWeeklyDay(day) {
+  const toggleWeeklyDay = useCallback((day) => {
     setEventForm((current) => {
       const exists = current.byDays.includes(day);
+
       return {
         ...current,
         byDays: exists ? current.byDays.filter((item) => item !== day) : [...current.byDays, day],
       };
     });
-  }
+  }, []);
 
-  function getCourseConflicts(candidateCourse) {
-    const conflicts = [];
-
-    for (const enrolledCourse of selectedCourses) {
-      if (enrolledCourse.id === candidateCourse.id) {
-        continue;
-      }
-
-      for (const candidateSlot of candidateCourse.slots) {
-        for (const enrolledSlot of enrolledCourse.slots) {
-          if (
-            candidateSlot.day === enrolledSlot.day &&
-            isTimeOverlap(candidateSlot.start, candidateSlot.end, enrolledSlot.start, enrolledSlot.end)
-          ) {
-            conflicts.push(
-              `${candidateCourse.courseCode} conflicts with ${enrolledCourse.courseCode} on ${candidateSlot.day} (${candidateSlot.start}-${candidateSlot.end}).`,
-            );
-          }
-        }
-      }
-    }
-
-    for (const event of personalEvents) {
-      const eventDays = getEventDays(event);
-
-      for (const candidateSlot of candidateCourse.slots) {
-        if (
-          eventDays.includes(candidateSlot.day) &&
-          isTimeOverlap(candidateSlot.start, candidateSlot.end, event.start, event.end)
-        ) {
-          conflicts.push(
-            `${candidateCourse.courseCode} conflicts with personal event "${event.title}" on ${candidateSlot.day} (${event.start}-${event.end}).`,
-          );
-        }
-      }
-    }
-
-    return conflicts;
-  }
-
-  function getEventConflicts(candidateEvent, excludedEventId = null) {
-    const conflicts = [];
-    const candidateDays = getEventDays(candidateEvent);
-
-    for (const enrolledCourse of selectedCourses) {
-      for (const slot of enrolledCourse.slots) {
-        if (
-          candidateDays.includes(slot.day) &&
-          isTimeOverlap(candidateEvent.start, candidateEvent.end, slot.start, slot.end)
-        ) {
-          conflicts.push(
-            `"${candidateEvent.title}" conflicts with ${enrolledCourse.courseCode} on ${slot.day} (${slot.start}-${slot.end}).`,
-          );
-        }
-      }
-    }
-
-    for (const event of personalEvents) {
-      if (event.id === excludedEventId) {
-        continue;
-      }
-
-      const sharedDays = intersectsOnDay(candidateDays, getEventDays(event));
-      const sameDate =
-        candidateEvent.kind === 'one-time' &&
-        event.kind === 'one-time' &&
-        candidateEvent.date &&
-        event.date &&
-        candidateEvent.date === event.date;
-      const canConflict = event.kind === 'weekly' || candidateEvent.kind === 'weekly' || sameDate;
-
-      if (sharedDays.length > 0 && canConflict && isTimeOverlap(candidateEvent.start, candidateEvent.end, event.start, event.end)) {
-        conflicts.push(`"${candidateEvent.title}" conflicts with personal event "${event.title}" on ${sharedDays.join(', ')}.`);
-      }
-    }
-
-    return conflicts;
-  }
-
-  function handleAddCourse(course) {
-    if (selectedCourseIds.includes(course.id)) {
-      setFeedback(`${course.courseCode} is already in the schedule.`);
+  const loadSchedule = useCallback(async () => {
+    if (!studentId) {
+      setFeedback({ type: 'error', message: 'Missing student session. Please login again.' });
+      setIsScheduleLoading(false);
       return;
     }
 
-    const conflicts = getCourseConflicts(course);
+    setIsScheduleLoading(true);
+    try {
+      const data = await apiGet('/api/schedule', studentId);
+      setEnrolledCourses(data.courses || []);
+      setPersonalEvents(data.events || []);
+    } catch (error) {
+      if (error.status === 404) {
+        setFeedback({ type: 'error', message: 'Student not found. Please login again.' });
+      } else {
+        setFeedback({ type: 'error', message: error.message });
+      }
+    } finally {
+      setIsScheduleLoading(false);
+    }
+  }, [studentId]);
 
-    if (conflicts.length > 0) {
-      setFeedback(conflicts[0]);
+  const loadCourses = useCallback(async () => {
+    if (!studentId) {
+      setIsCourseSearchLoading(false);
       return;
     }
 
-    setSelectedCourseIds((current) => [...current, course.id]);
-    setFeedback(`${course.courseCode} added to the personal schedule mockup.`);
+    const params = new URLSearchParams();
+    params.set('student_id', studentId);
+    if (filters.query.trim()) {
+      params.set('query', filters.query.trim());
+    }
+    if (filters.dept) {
+      params.set('dept', filters.dept);
+    }
+    if (filters.day) {
+      params.set('day', filters.day);
+    }
+    if (filters.startAfter) {
+      params.set('start_after', filters.startAfter);
+    }
+
+    setIsCourseSearchLoading(true);
+    try {
+      const data = await apiGet(`/api/schedule/courses?${params.toString()}`, studentId);
+      setCourseResults(data.courses || []);
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.message });
+    } finally {
+      setIsCourseSearchLoading(false);
+    }
+  }, [filters.day, filters.dept, filters.query, filters.startAfter, studentId]);
+
+  useEffect(() => {
+    void loadSchedule();
+  }, [loadSchedule]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadCourses();
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [loadCourses]);
+
+  async function handleAddCourse(course) {
+    const key = courseKey(course.course_code, course.section_id);
+    setCourseActionKey(key);
+    setConflicts([]);
+
+    try {
+      await apiPost('/api/schedule/courses/add', studentId, {
+        course_code: course.course_code,
+        section_id: course.section_id,
+      });
+
+      setFeedback({
+        type: 'success',
+        message: `${course.course_code}-${course.section_id} added to schedule.`,
+      });
+      await Promise.all([loadSchedule(), loadCourses()]);
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.message });
+      if (Array.isArray(error.body?.conflicts)) {
+        setConflicts(error.body.conflicts);
+      }
+    } finally {
+      setCourseActionKey('');
+    }
   }
 
-  function handleRemoveCourse(courseId) {
-    const removedCourse = COURSE_CATALOG.find((course) => course.id === courseId);
-    setSelectedCourseIds((current) => current.filter((id) => id !== courseId));
-    setFeedback(`${removedCourse.courseCode} removed from the personal schedule mockup.`);
+  async function handleRemoveCourse(courseCode, sectionId) {
+    const key = courseKey(courseCode, sectionId);
+    setCourseActionKey(key);
+    setConflicts([]);
+
+    try {
+      await apiDelete('/api/schedule/courses/remove', studentId, {
+        course_code: courseCode,
+        section_id: sectionId,
+      });
+
+      setFeedback({ type: 'success', message: `${courseCode}-${sectionId} removed from schedule.` });
+      await Promise.all([loadSchedule(), loadCourses()]);
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.message });
+    } finally {
+      setCourseActionKey('');
+    }
   }
 
-  function handleAddEvent() {
-    if (!eventForm.title || !eventForm.start || !eventForm.end) {
-      setFeedback('Custom event form requires title, start time, and end time.');
+  async function handleAddEvent() {
+    setConflicts([]);
+
+    if (!eventForm.title || !eventForm.startTime || !eventForm.endTime) {
+      setFeedback({ type: 'error', message: 'Custom event requires title, start time, and end time.' });
       return;
     }
 
-    if (toMinutes(eventForm.start) >= toMinutes(eventForm.end)) {
-      setFeedback('Event end time must be later than start time.');
+    if (toMinutes(eventForm.startTime) >= toMinutes(eventForm.endTime)) {
+      setFeedback({ type: 'error', message: 'Event end time must be later than start time.' });
       return;
     }
 
     if (eventForm.kind === 'one-time' && !eventForm.date) {
-      setFeedback('One-time events require a date.');
+      setFeedback({ type: 'error', message: 'One-time events require a date.' });
       return;
     }
 
     if (eventForm.kind === 'weekly' && eventForm.byDays.length === 0) {
-      setFeedback('Weekly events require at least one day.');
+      setFeedback({ type: 'error', message: 'Weekly events require at least one day.' });
       return;
     }
 
-    const candidateEvent = {
-      id: `event-${Date.now()}`,
-      ...eventForm,
-      byDays: [...eventForm.byDays].sort((left, right) => DAY_ORDER.indexOf(left) - DAY_ORDER.indexOf(right)),
+    const sortedDays = [...eventForm.byDays].sort((left, right) => DAY_ORDER.indexOf(left) - DAY_ORDER.indexOf(right));
+    const payload = {
+      title: eventForm.title,
+      kind: eventForm.kind,
+      date: eventForm.kind === 'one-time' ? eventForm.date : undefined,
+      by_days: eventForm.kind === 'weekly' ? sortedDays : undefined,
+      start_time: eventForm.startTime,
+      end_time: eventForm.endTime,
+      note: eventForm.note,
     };
 
-    const conflicts = getEventConflicts(candidateEvent);
-
-    if (conflicts.length > 0) {
-      setFeedback(conflicts[0]);
-      return;
+    setIsEventSubmitting(true);
+    try {
+      await apiPost('/api/schedule/events/add', studentId, payload);
+      setFeedback({ type: 'success', message: `"${eventForm.title}" added to schedule.` });
+      setEventForm(eventFormDefaults);
+      await loadSchedule();
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.message });
+      if (Array.isArray(error.body?.conflicts)) {
+        setConflicts(error.body.conflicts);
+      }
+    } finally {
+      setIsEventSubmitting(false);
     }
-
-    setPersonalEvents((current) => [...current, candidateEvent]);
-    setEventForm({
-      title: '',
-      kind: 'one-time',
-      date: '2026-03-26',
-      byDays: ['Tue'],
-      start: '14:40',
-      end: '15:30',
-      note: '',
-    });
-    setFeedback(`"${candidateEvent.title}" added to the schedule mockup.`);
   }
 
-  function handleRemoveEvent(eventId) {
-    const removedEvent = personalEvents.find((event) => event.id === eventId);
-    setPersonalEvents((current) => current.filter((event) => event.id !== eventId));
-    setFeedback(`"${removedEvent.title}" removed from the schedule mockup.`);
+  async function handleRemoveEvent(eventId, title) {
+    setEventActionId(eventId);
+    setConflicts([]);
+
+    try {
+      await apiDelete(`/api/schedule/events/${eventId}/remove`, studentId, {});
+      setFeedback({ type: 'success', message: `"${title}" removed from schedule.` });
+      await loadSchedule();
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.message });
+    } finally {
+      setEventActionId('');
+    }
   }
 
   return (
@@ -333,8 +301,7 @@ export function ScheduleScreen() {
             </p>
             <h1 className="text-3xl font-bold text-[#212529] dark:text-[#E0E0E0]">Manage Personal Schedule</h1>
             <p className="max-w-2xl text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-              This mock screen covers course search/filtering, add/remove course flow, custom event entry, and overlap
-              feedback before a change is accepted.
+              Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
             </p>
           </div>
 
@@ -343,31 +310,48 @@ export function ScheduleScreen() {
               to="/"
               className="rounded-full border border-[#CED4DA] px-4 py-2 text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
             >
-              Login Mockup
+              Login
             </Link>
             <Link
               to="/chat"
               className="rounded-full border border-[#CED4DA] px-4 py-2 text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
             >
-              Group Chat Mockup
+              Group Chat
             </Link>
           </div>
         </div>
 
-        {feedback ? (
-          <div className="flex items-start gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-sm text-[#1D4ED8] dark:border-[#1D4ED8]/50 dark:bg-[#172554] dark:text-[#BFDBFE]">
+        {feedback.message ? (
+          <div
+            className={`flex items-start gap-3 rounded-2xl px-4 py-3 text-sm ${
+              normalizeFeedbackType(feedback.type) === 'success'
+                ? 'border border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534]/40 dark:bg-[#052E16] dark:text-[#BBF7D0]'
+                : 'border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3F1111] dark:text-[#FECACA]'
+            }`}
+          >
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <span>{feedback}</span>
+            <span>{feedback.message}</span>
           </div>
         ) : null}
 
-        <div className="grid gap-6 xl:grid-cols-[1.1fr_1.3fr_1fr]">
+        {conflicts.length > 0 ? (
+          <div className="rounded-2xl border border-[#FECACA] bg-[#FFF1F2] p-4 text-sm text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3F1111] dark:text-[#FECACA]">
+            <p className="font-semibold">Detected overlaps</p>
+            <ul className="mt-2 space-y-1">
+              {conflicts.map((conflict, index) => (
+                <li key={`${conflict.type}-${conflict.conflicting_id}-${index}`}>{formatConflict(conflict)}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
           <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
             <div className="flex items-center gap-3">
               <Search size={18} className="text-[#0D6EFD] dark:text-[#60A5FA]" />
               <div>
                 <h2 className="text-lg font-semibold">Search & Filter Courses</h2>
-                <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">UI sketch for the course discovery flow.</p>
+                <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">Results are fetched from the schedule API.</p>
               </div>
             </div>
 
@@ -375,23 +359,25 @@ export function ScheduleScreen() {
               <TextInput
                 value={filters.query}
                 onChange={(event) => updateFilter('query', event.target.value)}
-                placeholder="Search by course code, title, or instructor"
+                placeholder="Search by course code or title"
               />
 
               <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
                 <select
-                  className="w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-2.5 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]"
+                  className={selectClassName}
                   value={filters.dept}
                   onChange={(event) => updateFilter('dept', event.target.value)}
                 >
                   <option value="">All departments</option>
-                  <option value="CS">CS</option>
-                  <option value="IE">IE</option>
-                  <option value="MATH">MATH</option>
+                  {deptOptions.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
                 </select>
 
                 <select
-                  className="w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-2.5 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]"
+                  className={selectClassName}
                   value={filters.day}
                   onChange={(event) => updateFilter('day', event.target.value)}
                 >
@@ -411,47 +397,56 @@ export function ScheduleScreen() {
               </div>
             </div>
 
-            <div className="space-y-3">
-              {filteredCourses.map((course) => {
-                const conflicts = getCourseConflicts(course);
-                const isSelected = selectedCourseIds.includes(course.id);
+            {isCourseSearchLoading ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
+                <Loader2 size={16} className="animate-spin" />
+                Loading course results...
+              </div>
+            ) : courseResults.length === 0 ? (
+              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
+                No course sections matched these filters.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {courseResults.map((course) => {
+                  const key = courseKey(course.course_code, course.section_id);
+                  const isEnrolled = enrolledCourseKeys.has(key) || course.is_enrolled;
+                  const isMutating = courseActionKey === key;
 
-                return (
-                  <article
-                    key={course.id}
-                    className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full bg-[#DBEAFE] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] dark:bg-[#1D4ED8]/20 dark:text-[#93C5FD]">
-                            {course.courseCode}
-                          </span>
-                          <span className="text-xs text-[#6C757D] dark:text-[#A0A0A0]">{course.credits} credits</span>
+                  return (
+                    <article
+                      key={key}
+                      className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-[#DBEAFE] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] dark:bg-[#1D4ED8]/20 dark:text-[#93C5FD]">
+                              {course.course_code}
+                            </span>
+                            <span className="text-xs text-[#6C757D] dark:text-[#A0A0A0]">Section {course.section_id}</span>
+                            <span className="text-xs text-[#6C757D] dark:text-[#A0A0A0]">Quota {course.quota}</span>
+                          </div>
+                          <h3 className="font-semibold">{course.course_name}</h3>
+                          <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.instructor}</p>
+                          <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.weekly_schedule}</p>
                         </div>
-                        <h3 className="font-semibold">{course.title}</h3>
-                        <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                          {course.instructor} • {formatSlots(course.slots)}
-                        </p>
-                        {conflicts.length > 0 && !isSelected ? (
-                          <p className="text-xs text-[#DC2626]">{conflicts[0]}</p>
-                        ) : null}
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleAddCourse(course)}
-                        disabled={isSelected}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#0D6EFD] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#94A3B8]"
-                      >
-                        <Plus size={16} />
-                        {isSelected ? 'Added' : 'Add'}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAddCourse(course)}
+                          disabled={isEnrolled || isMutating || !studentId}
+                          className="inline-flex items-center gap-2 rounded-full bg-[#0D6EFD] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#94A3B8]"
+                        >
+                          {isMutating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+                          {isEnrolled ? 'Enrolled' : isMutating ? 'Adding...' : 'Add'}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
@@ -460,66 +455,100 @@ export function ScheduleScreen() {
               <div>
                 <h2 className="text-lg font-semibold">Current Personal Schedule</h2>
                 <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                  Courses and personal events shown together for overlap visibility.
+                  Courses and personal events are loaded from backend schedule data.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
-                Enrolled Courses
-              </h3>
-              {selectedCourses.map((course) => (
-                <article
-                  key={course.id}
-                  className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="font-semibold">{course.courseCode}</p>
-                      <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.title}</p>
-                      <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{formatSlots(course.slots)}</p>
+            {isScheduleLoading ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
+                <Loader2 size={16} className="animate-spin" />
+                Loading schedule...
+              </div>
+            ) : (
+              <>
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
+                    Enrolled Courses
+                  </h3>
+                  {enrolledCourses.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
+                      You have no enrolled courses.
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveCourse(course.id)}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
-                    >
-                      <Trash2 size={16} />
-                      Remove
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+                  ) : (
+                    enrolledCourses.map((course) => {
+                      const key = courseKey(course.course_code, course.section_id);
+                      const isRemoving = courseActionKey === key;
 
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
-                Custom Events
-              </h3>
-              {personalEvents.map((event) => (
-                <article
-                  key={event.id}
-                  className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="font-semibold">{event.title}</p>
-                      <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{formatEventLabel(event)}</p>
-                      {event.note ? <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{event.note}</p> : null}
+                      return (
+                        <article
+                          key={key}
+                          className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
+                        >
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="space-y-1">
+                              <p className="font-semibold">
+                                {course.course_code} - {course.section_id}
+                              </p>
+                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.course_name}</p>
+                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.weekly_schedule}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCourse(course.course_code, course.section_id)}
+                              disabled={isRemoving}
+                              className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
+                            >
+                              {isRemoving ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                              Remove
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
+                    Custom Events
+                  </h3>
+                  {personalEvents.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
+                      You have no custom events.
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveEvent(event.id)}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
-                    >
-                      <Trash2 size={16} />
-                      Delete
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+                  ) : (
+                    personalEvents.map((event) => {
+                      const isDeleting = eventActionId === event.event_id;
+
+                      return (
+                        <article
+                          key={event.event_id}
+                          className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
+                        >
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="space-y-1">
+                              <p className="font-semibold">{event.title}</p>
+                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{formatEventLabel(event)}</p>
+                              {event.note ? <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{event.note}</p> : null}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEvent(event.event_id, event.title)}
+                              disabled={isDeleting}
+                              className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
+                            >
+                              {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                              Delete
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
           </section>
 
           <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
@@ -528,7 +557,7 @@ export function ScheduleScreen() {
               <div>
                 <h2 className="text-lg font-semibold">Add Custom Event</h2>
                 <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                  One-time and weekly event inputs share the same overlap guard.
+                  One-time and weekly event entries are validated and checked for overlaps by the backend.
                 </p>
               </div>
             </div>
@@ -541,7 +570,7 @@ export function ScheduleScreen() {
               />
 
               <select
-                className="w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-2.5 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]"
+                className={selectClassName}
                 value={eventForm.kind}
                 onChange={(event) => updateEventForm('kind', event.target.value)}
               >
@@ -557,7 +586,7 @@ export function ScheduleScreen() {
                 />
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {DAY_ORDER.slice(0, 5).map((day) => {
+                  {DAY_ORDER.map((day) => {
                     const active = eventForm.byDays.includes(day);
 
                     return (
@@ -581,13 +610,13 @@ export function ScheduleScreen() {
               <div className="grid gap-3 md:grid-cols-2">
                 <TextInput
                   type="time"
-                  value={eventForm.start}
-                  onChange={(event) => updateEventForm('start', event.target.value)}
+                  value={eventForm.startTime}
+                  onChange={(event) => updateEventForm('startTime', event.target.value)}
                 />
                 <TextInput
                   type="time"
-                  value={eventForm.end}
-                  onChange={(event) => updateEventForm('end', event.target.value)}
+                  value={eventForm.endTime}
+                  onChange={(event) => updateEventForm('endTime', event.target.value)}
                 />
               </div>
 
@@ -598,14 +627,21 @@ export function ScheduleScreen() {
                 className="min-h-28 w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-3 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]"
               />
 
-              <PrimaryButton type="button" onClick={handleAddEvent}>
-                Add Event
+              <PrimaryButton type="button" onClick={handleAddEvent} disabled={isEventSubmitting || !studentId}>
+                {isEventSubmitting ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 size={16} className="animate-spin" />
+                    Adding...
+                  </span>
+                ) : (
+                  'Add Event'
+                )}
               </PrimaryButton>
             </div>
 
             <div className="rounded-2xl border border-dashed border-[#BFDBFE] bg-[#EFF6FF] p-4 text-sm text-[#1D4ED8] dark:border-[#1D4ED8]/50 dark:bg-[#172554] dark:text-[#BFDBFE]">
-              Suggested interaction for the report: when a new course or event collides with existing items, keep the
-              user on this screen and display the exact conflicting day and time instead of failing silently.
+              When a new course or event overlaps with existing schedule entries, conflict details are shown above with
+              exact day and time.
             </div>
           </section>
         </div>

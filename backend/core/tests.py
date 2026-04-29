@@ -305,7 +305,7 @@ class GroupDynamicsApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 401)
 
-    def _seed_course_section(self, course_code, section_id, day, start_time, end_time):
+    def _seed_course_section(self, course_code, section_id, day, start_time, end_time, quota=40):
         with connection.cursor() as cursor:
             cursor.execute(
                 '''
@@ -325,10 +325,10 @@ class GroupDynamicsApiTests(TestCase):
             cursor.execute(
                 '''
                 INSERT INTO section (course_code, section_id, instructor, quota)
-                VALUES (%s, %s, 'Instructor', 40)
+                VALUES (%s, %s, 'Instructor', %s)
                 ON CONFLICT (course_code, section_id) DO NOTHING;
                 ''',
-                [course_code, section_id],
+                [course_code, section_id, quota],
             )
             cursor.execute(
                 '''
@@ -360,6 +360,59 @@ class GroupDynamicsApiTests(TestCase):
         body = response.json()
         self.assertIn('conflicts', body)
         self.assertGreaterEqual(len(body['conflicts']), 1)
+
+    def test_schedule_add_course_rejects_when_quota_full(self):
+        self._seed_course_section('CS 201', '001', 'Tue', '09:00', '10:00', quota=1)
+        with connection.cursor() as cursor:
+            # Insert another student taking the only spot
+            cursor.execute("INSERT INTO student (student_id, email, name, password_hash) VALUES ('22000001', 'a@b.com', 'a', 'b') ON CONFLICT DO NOTHING;")
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000001', 'CS 201', '001');
+                '''
+            )
+
+        response = self.client.post(
+            '/api/schedule/courses/add',
+            data=json.dumps({'course_code': 'CS 201', 'section_id': '001'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertEqual(body['error'], 'Course section is full. No quota available.')
+
+    def test_schedule_add_course_succeeds_when_quota_available(self):
+        self._seed_course_section('CS 202', '001', 'Wed', '11:00', '12:00', quota=2)
+        with connection.cursor() as cursor:
+            # Insert another student, 1 spot taken, 1 spot left
+            cursor.execute("INSERT INTO student (student_id, email, name, password_hash) VALUES ('22000001', 'a@b.com', 'a', 'b') ON CONFLICT DO NOTHING;")
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000001', 'CS 202', '001');
+                '''
+            )
+
+        response = self.client.post(
+            '/api/schedule/courses/add',
+            data=json.dumps({'course_code': 'CS 202', 'section_id': '001'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                SELECT COUNT(*)
+                FROM takes
+                WHERE course_code = 'CS 202' AND section_id = '001';
+                '''
+            )
+            self.assertEqual(cursor.fetchone()[0], 2)
 
     def test_schedule_course_update_replaces_section(self):
         self._seed_course_section('CS 353', '001', 'Mon', '10:00', '11:00')

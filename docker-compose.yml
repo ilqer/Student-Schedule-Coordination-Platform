@@ -22,6 +22,7 @@ services:
     volumes:
       - ./backend:/app
       - ./db:/workspace_db
+      - ./all_data.json:/app/all_data.json
     ports:
       - "8000:8000"
     environment:
@@ -47,6 +48,7 @@ services:
     tty: true
     environment:
       - CHOKIDAR_USEPOLLING=true
+      - VITE_API_PROXY_TARGET=http://backend:8000
 
 volumes:
   postgres_data:

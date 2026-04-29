@@ -34,7 +34,7 @@ SELECT
         SELECT 1
         FROM takes t
         WHERE t.student_id = %s
-          AND t.course_code = s.course_code
+          AND t.course_code = c.course_code
           AND t.section_id = s.section_id
     ) AS is_enrolled,
     STRING_AGG(
@@ -738,8 +738,28 @@ def add_course(request):
             with connection.cursor() as cursor:
                 if not _student_exists(cursor, student_id):
                     return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
-                if not _section_exists(cursor, course_code, section_id):
+                cursor.execute(
+                    '''
+                    SELECT quota FROM section WHERE course_code = %s AND section_id = %s;
+                    ''',
+                    [course_code, section_id],
+                )
+                quota_row = cursor.fetchone()
+                if quota_row is None:
                     return JsonResponse({'error': 'Course section not found.'}, status=404)
+                quota = quota_row[0]
+
+                # Check current enrollment
+                cursor.execute(
+                    '''
+                    SELECT COUNT(*) FROM takes WHERE course_code = %s AND section_id = %s;
+                    ''',
+                    [course_code, section_id],
+                )
+                enrollment_count = cursor.fetchone()[0]
+
+                if enrollment_count >= quota:
+                    return JsonResponse({'error': 'Course section is full. No quota available.'}, status=409)
 
                 cursor.execute(
                     '''
@@ -749,6 +769,39 @@ def add_course(request):
                 )
                 if cursor.fetchone() is not None:
                     return JsonResponse({'error': 'Course section is already in the schedule.'}, status=409)
+
+                cursor.execute(
+                    '''
+                    SELECT
+                        s.quota,
+                        COALESCE(enrolled.current_count, 0) AS current_count
+                    FROM section s
+                    LEFT JOIN (
+                        SELECT course_code, section_id, COUNT(*) AS current_count
+                        FROM takes
+                        WHERE course_code = %s AND section_id = %s
+                        GROUP BY course_code, section_id
+                    ) enrolled
+                      ON enrolled.course_code = s.course_code
+                     AND enrolled.section_id = s.section_id
+                    WHERE s.course_code = %s AND s.section_id = %s;
+                    ''',
+                    [course_code, section_id, course_code, section_id],
+                )
+                quota_row = cursor.fetchone()
+                if quota_row is None:
+                    return JsonResponse({'error': 'Course section not found.'}, status=404)
+
+                quota, current_count = quota_row
+                if quota is not None and current_count >= quota:
+                    return JsonResponse(
+                        {
+                            'error': 'Section quota is full. Course was not added.',
+                            'quota': quota,
+                            'current_count': current_count,
+                        },
+                        status=409,
+                    )
 
                 conflicts = _check_course_conflicts(cursor, student_id, course_code, section_id)
                 if conflicts:
@@ -824,8 +877,26 @@ def update_course(request):
                 if cursor.fetchone() is None:
                     return JsonResponse({'error': 'Old course selection not found in student schedule.'}, status=404)
 
-                if not _section_exists(cursor, new_course_code, new_section_id):
+                cursor.execute(
+                    '''
+                    SELECT quota FROM section WHERE course_code = %s AND section_id = %s;
+                    ''',
+                    [new_course_code, new_section_id],
+                )
+                new_quota_row = cursor.fetchone()
+                if new_quota_row is None:
                     return JsonResponse({'error': 'Target course section not found.'}, status=404)
+                new_quota = new_quota_row[0]
+
+                cursor.execute(
+                    '''
+                    SELECT COUNT(*) FROM takes WHERE course_code = %s AND section_id = %s;
+                    ''',
+                    [new_course_code, new_section_id],
+                )
+                new_enrollment = cursor.fetchone()[0]
+                if new_enrollment >= new_quota:
+                    return JsonResponse({'error': 'Target course section is full. No quota available.'}, status=409)
 
                 conflicts = _check_course_conflicts(
                     cursor,
