@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { CalendarDays } from 'lucide-react';
 import { AppCard } from '../ui';
 import { useGroupWorkspace } from './context';
 
@@ -9,7 +11,16 @@ export function DashboardPage() {
   return (
     <div className="grid lg:grid-cols-2 gap-6">
       <AppCard className="max-w-none">
-        <h2 className="text-xl font-semibold mb-4">Dashboard</h2>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-xl font-semibold">Dashboard</h2>
+          <Link
+            to="/schedule"
+            className="inline-flex w-fit items-center justify-center gap-2 rounded-lg bg-[#0D6EFD] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <CalendarDays size={16} />
+            Personal Schedule
+          </Link>
+        </div>
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="rounded-lg border border-[#CED4DA]/60 dark:border-[#333333]/60 p-3">
             <div className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">Visible Groups</div>

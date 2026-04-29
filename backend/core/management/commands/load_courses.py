@@ -8,11 +8,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from django.conf import settings
-        json_path = os.path.join(settings.BASE_DIR, 'all_data.json')
-        if not os.path.exists(json_path):
-            json_path = os.path.join(settings.BASE_DIR, '..', 'all_data.json')
-        if not os.path.exists(json_path):
-            self.stdout.write(self.style.WARNING(f"File not found: {json_path}"))
+        candidate_paths = [
+            os.path.join(settings.BASE_DIR, 'all_data.json'),
+            os.path.join(settings.BASE_DIR, '..', 'all_data.json'),
+            '/all_data.json',
+        ]
+        json_path = next((path for path in candidate_paths if os.path.isfile(path)), None)
+
+        if json_path is None:
+            self.stdout.write(self.style.WARNING(f"File not found: {candidate_paths[-1]}"))
             return
 
         with open(json_path, 'r', encoding='utf-8') as f:

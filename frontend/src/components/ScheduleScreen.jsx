@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarDays, Clock3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, CalendarDays, Clock3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { PrimaryButton, TextInput } from './ui';
 import { apiDelete, apiGet, apiPost } from '../utils/api';
 
@@ -61,6 +61,7 @@ function normalizeFeedbackType(type) {
 }
 
 export function ScheduleScreen() {
+  const navigate = useNavigate();
   const [studentId] = useState(() => localStorage.getItem('student_id') || '');
   const [filters, setFilters] = useState({
     query: '',
@@ -291,34 +292,33 @@ export function ScheduleScreen() {
     }
   }
 
+  function handleGoBack() {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/dashboard');
+    }
+  }
+
   return (
     <div className="min-h-screen px-4 py-20 md:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <div className="flex flex-col gap-4 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] md:flex-row md:items-end md:justify-between">
           <div className="space-y-2">
-            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#0D6EFD] dark:text-[#60A5FA]">
-              Section 2.3-B
-            </p>
             <h1 className="text-3xl font-bold text-[#212529] dark:text-[#E0E0E0]">Manage Personal Schedule</h1>
             <p className="max-w-2xl text-sm text-[#6C757D] dark:text-[#A0A0A0]">
               Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3 text-sm">
-            <Link
-              to="/"
-              className="rounded-full border border-[#CED4DA] px-4 py-2 text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
-            >
-              Login
-            </Link>
-            <Link
-              to="/chat"
-              className="rounded-full border border-[#CED4DA] px-4 py-2 text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
-            >
-              Group Chat
-            </Link>
-          </div>
+          <button
+            type="button"
+            onClick={handleGoBack}
+            className="inline-flex w-fit items-center gap-2 rounded-lg border border-[#CED4DA] px-4 py-2 text-sm font-semibold text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
+          >
+            <ArrowLeft size={16} />
+            Go Back
+          </button>
         </div>
 
         {feedback.message ? (
