@@ -22,7 +22,7 @@ services:
     volumes:
       - ./backend:/app
       - ./db:/workspace_db
-      - ./all_data.json:/app/all_data.json
+      - ./all_data.json:/all_data.json
     ports:
       - "8000:8000"
     environment:
