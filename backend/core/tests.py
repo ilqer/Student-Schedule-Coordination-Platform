@@ -10,11 +10,20 @@ class GroupDynamicsApiTests(TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        default_schema_path = Path('/workspace_db/init/001_init_schema.sql')
-        fallback_schema_path = Path(__file__).resolve().parents[2] / 'db' / 'init' / '001_init_schema.sql'
-        schema_path = default_schema_path if default_schema_path.exists() else fallback_schema_path
+        default_init_dir = Path('/workspace_db/init')
+        fallback_init_dir = Path(__file__).resolve().parents[2] / 'db' / 'init'
+        init_dir = default_init_dir if default_init_dir.exists() else fallback_init_dir
+
+        schema_files = [
+            init_dir / '001_init_schema.sql',
+            init_dir / '002_creator_trigger.sql',
+            init_dir / '003_join_request_trigger.sql',
+        ]
+
         with connection.cursor() as cursor:
-            cursor.execute(schema_path.read_text(encoding='utf-8'))
+            for schema_file in schema_files:
+                if schema_file.exists():
+                    cursor.execute(schema_file.read_text(encoding='utf-8'))
 
     def setUp(self):
         self.client = Client()
@@ -295,3 +304,205 @@ class GroupDynamicsApiTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 401)
+
+    def _seed_course_section(self, course_code, section_id, day, start_time, end_time, quota=40):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO department (dept_code, dept_name, faculty_name)
+                VALUES ('CS', 'Computer Science', 'ENG')
+                ON CONFLICT (dept_code) DO NOTHING;
+                '''
+            )
+            cursor.execute(
+                '''
+                INSERT INTO course (course_code, course_name, credits, lecture_hours, lab_studio_hours, dept_code)
+                VALUES (%s, %s, 4, 3, 0, 'CS')
+                ON CONFLICT (course_code) DO NOTHING;
+                ''',
+                [course_code, f'{course_code} Name'],
+            )
+            cursor.execute(
+                '''
+                INSERT INTO section (course_code, section_id, instructor, quota)
+                VALUES (%s, %s, 'Instructor', %s)
+                ON CONFLICT (course_code, section_id) DO NOTHING;
+                ''',
+                [course_code, section_id, quota],
+            )
+            cursor.execute(
+                '''
+                INSERT INTO schedule_slot (course_code, section_id, slot_id, day, start_time, end_time, room, type)
+                VALUES (%s, %s, 1, %s, %s, %s, 'B-201', 'lecture')
+                ON CONFLICT (course_code, section_id, slot_id) DO NOTHING;
+                ''',
+                [course_code, section_id, day, start_time, end_time],
+            )
+
+    def test_schedule_add_course_overlap_returns_409(self):
+        self._seed_course_section('CS 353', '001', 'Mon', '10:00', '11:00')
+        self._seed_course_section('CS 342', '001', 'Mon', '10:30', '11:30')
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000000', 'CS 353', '001');
+                '''
+            )
+
+        response = self.client.post(
+            '/api/schedule/courses/add',
+            data=json.dumps({'course_code': 'CS 342', 'section_id': '001'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertIn('conflicts', body)
+        self.assertGreaterEqual(len(body['conflicts']), 1)
+
+    def test_schedule_add_course_rejects_when_quota_full(self):
+        self._seed_course_section('CS 201', '001', 'Tue', '09:00', '10:00', quota=1)
+        with connection.cursor() as cursor:
+            # Insert another student taking the only spot
+            cursor.execute("INSERT INTO student (student_id, email, name, password_hash) VALUES ('22000001', 'a@b.com', 'a', 'b') ON CONFLICT DO NOTHING;")
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000001', 'CS 201', '001');
+                '''
+            )
+
+        response = self.client.post(
+            '/api/schedule/courses/add',
+            data=json.dumps({'course_code': 'CS 201', 'section_id': '001'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertEqual(body['error'], 'Course section is full. No quota available.')
+
+    def test_schedule_add_course_succeeds_when_quota_available(self):
+        self._seed_course_section('CS 202', '001', 'Wed', '11:00', '12:00', quota=2)
+        with connection.cursor() as cursor:
+            # Insert another student, 1 spot taken, 1 spot left
+            cursor.execute("INSERT INTO student (student_id, email, name, password_hash) VALUES ('22000001', 'a@b.com', 'a', 'b') ON CONFLICT DO NOTHING;")
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000001', 'CS 202', '001');
+                '''
+            )
+
+        response = self.client.post(
+            '/api/schedule/courses/add',
+            data=json.dumps({'course_code': 'CS 202', 'section_id': '001'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                SELECT COUNT(*)
+                FROM takes
+                WHERE course_code = 'CS 202' AND section_id = '001';
+                '''
+            )
+            self.assertEqual(cursor.fetchone()[0], 2)
+
+    def test_schedule_course_update_replaces_section(self):
+        self._seed_course_section('CS 353', '001', 'Mon', '10:00', '11:00')
+        self._seed_course_section('CS 353', '002', 'Tue', '10:00', '11:00')
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO takes (student_id, course_code, section_id)
+                VALUES ('22000000', 'CS 353', '001');
+                '''
+            )
+
+        response = self.client.put(
+            '/api/schedule/courses/update',
+            data=json.dumps(
+                {
+                    'old_course_code': 'CS 353',
+                    'old_section_id': '001',
+                    'new_course_code': 'CS 353',
+                    'new_section_id': '002',
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                SELECT 1
+                FROM takes
+                WHERE student_id = '22000000' AND course_code = 'CS 353' AND section_id = '002';
+                '''
+            )
+            self.assertIsNotNone(cursor.fetchone())
+            cursor.execute(
+                '''
+                SELECT 1
+                FROM takes
+                WHERE student_id = '22000000' AND course_code = 'CS 353' AND section_id = '001';
+                '''
+            )
+            self.assertIsNone(cursor.fetchone())
+
+    def test_schedule_event_add_update_delete(self):
+        self._seed_course_section('CS 353', '001', 'Mon', '10:00', '11:00')
+        add_response = self.client.post(
+            '/api/schedule/events/add',
+            data=json.dumps(
+                {
+                    'title': 'Gym',
+                    'kind': 'weekly',
+                    'by_days': ['Tue', 'Thu'],
+                    'start_time': '18:00',
+                    'end_time': '19:00',
+                    'note': 'Recurring event',
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(add_response.status_code, 201)
+        event_id = add_response.json()['event_id']
+
+        update_response = self.client.put(
+            f'/api/schedule/events/{event_id}/update',
+            data=json.dumps(
+                {
+                    'kind': 'one-time',
+                    'date': '2026-03-24',
+                    'start_time': '15:00',
+                    'end_time': '16:00',
+                    'title': 'Project Sync',
+                    'note': 'Before demo',
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(update_response.status_code, 200)
+
+        delete_response = self.client.delete(
+            f'/api/schedule/events/{event_id}/remove',
+            data=json.dumps({}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(delete_response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1 FROM event WHERE event_id = %s;', [event_id])
+            self.assertIsNone(cursor.fetchone())
