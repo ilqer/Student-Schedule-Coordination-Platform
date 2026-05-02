@@ -471,6 +471,53 @@ class GroupDynamicsApiTests(TestCase):
         self.assertIn('conflicts', body)
         self.assertGreaterEqual(len(body['conflicts']), 1)
 
+    def test_member_joining_after_event_creation_gets_pending_invitation_and_can_respond(self):
+        group_id = self._create_group()
+        response = self._create_group_event(group_id, event_date='2026-05-12', start_time='13:00', end_time='14:00')
+        self.assertEqual(response.status_code, 201)
+        event_id = response.json()['event_id']
+
+        create_request = self.client.post(
+            f'/api/groups/{group_id}/join-requests',
+            data=json.dumps({}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(create_request.status_code, 201)
+        request_id = create_request.json()['request_id']
+
+        decide_response = self.client.post(
+            f'/api/groups/{group_id}/join-requests/{request_id}/decide',
+            data=json.dumps({'status': 'approved'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(decide_response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT response_status FROM invited_to WHERE student_id = %s AND group_id = %s AND event_id = %s',
+                ['22000001', group_id, event_id],
+            )
+            invitation_row = cursor.fetchone()
+            self.assertIsNotNone(invitation_row)
+            self.assertEqual(invitation_row[0], 'pending')
+
+        accept_response = self.client.post(
+            f'/api/groups/{group_id}/events/{event_id}/respond',
+            data=json.dumps({'response_status': 'accepted'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(accept_response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT response_status FROM invited_to WHERE student_id = %s AND group_id = %s AND event_id = %s',
+                ['22000001', group_id, event_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], 'accepted')
+
     def test_register_and_login_success(self):
         register_response = self.client.post(
             '/api/auth/register',
