@@ -16,8 +16,18 @@ export function GroupChatScreen() {
 
   const [searchMatches, setSearchMatches] = useState([]);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [chatNotice, setChatNotice] = useState({ type: '', message: '' });
+  const [connectionStatus, setConnectionStatus] = useState('connecting');
 
   const studentId = sessionStorage.getItem('student_id');
+
+  async function parseJson(response) {
+    try {
+      return await response.json();
+    } catch {
+      return {};
+    }
+  }
 
   async function fetchMessages(gid, currentOffset = null, currentSearch = '', append = false) {
     try {
@@ -32,44 +42,49 @@ export function GroupChatScreen() {
       }
 
       const msgRes = await fetch(url.toString());
-      if (msgRes.ok) {
-        const { messages: newMsgs, matches, new_offset } = await msgRes.json();
+      const body = await parseJson(msgRes);
 
-        let finalOffset = currentOffset !== null ? currentOffset : (new_offset || 0);
+      if (!msgRes.ok) {
+        throw new Error(body.error || 'Failed to load chat messages.');
+      }
 
-        if (newMsgs.length < LIMIT) {
-          setHasMore(false);
-        } else {
-          setHasMore(true);
-        }
+      const { messages: newMsgs, matches, new_offset } = body;
 
-        if (append) {
-          setMessages((prev) => [...newMsgs, ...prev]);
-        } else {
-          setMessages(newMsgs);
-        }
-        setOffset(finalOffset + LIMIT);
+      let finalOffset = currentOffset !== null ? currentOffset : (new_offset || 0);
 
-        // Handle new search
-        if (currentOffset === null && matches) {
-          setSearchMatches(matches);
-          setActiveMatchIndex(0);
+      if (newMsgs.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
 
-          if (matches.length > 0) {
-            const jump_to = matches[0].message_id;
-            setTimeout(() => {
-              const el = document.getElementById(`msg-${jump_to}`);
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.classList.add('bg-yellow-100', 'dark:bg-yellow-900', 'transition-colors', 'duration-500');
-                setTimeout(() => el.classList.remove('bg-yellow-100', 'dark:bg-yellow-900'), 2000);
-              }
-            }, 100);
-          }
+      if (append) {
+        setMessages((prev) => [...newMsgs, ...prev]);
+      } else {
+        setMessages(newMsgs);
+      }
+      setOffset(finalOffset + LIMIT);
+      setChatNotice({ type: '', message: '' });
+
+      // Handle new search
+      if (currentOffset === null && matches) {
+        setSearchMatches(matches);
+        setActiveMatchIndex(0);
+
+        if (matches.length > 0) {
+          const jump_to = matches[0].message_id;
+          setTimeout(() => {
+            const el = document.getElementById(`msg-${jump_to}`);
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              el.classList.add('bg-yellow-100', 'dark:bg-yellow-900', 'transition-colors', 'duration-500');
+              setTimeout(() => el.classList.remove('bg-yellow-100', 'dark:bg-yellow-900'), 2000);
+            }
+          }, 100);
         }
       }
     } catch (err) {
-      console.error(err);
+      setChatNotice({ type: 'error', message: err.message || 'An error occurred while loading chat messages.' });
     }
   }
 
@@ -82,9 +97,10 @@ export function GroupChatScreen() {
 
       try {
         const groupsRes = await fetch(`/api/groups?student_id=${studentId}`);
-        if (!groupsRes.ok) throw new Error('Failed to fetch groups');
+        const groupsBody = await parseJson(groupsRes);
+        if (!groupsRes.ok) throw new Error(groupsBody.error || 'Failed to fetch groups.');
 
-        const { groups } = await groupsRes.json();
+        const { groups } = groupsBody;
 
         let joinedGroup = null;
         if (groupId) {
@@ -104,8 +120,7 @@ export function GroupChatScreen() {
 
         await fetchMessages(joinedGroup.group_id, 0, '', false);
       } catch (err) {
-        console.error(err);
-        setError('An error occurred while loading chat history.');
+        setError(err.message || 'An error occurred while loading chat history.');
       }
     }
     loadData();
@@ -114,12 +129,21 @@ export function GroupChatScreen() {
   useEffect(() => {
     if (!groupId || !studentId) return;
 
-    const wsUrl = `ws://${window.location.hostname}:8000/ws/chat/${groupId}/?student_id=${studentId}`;
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const wsUrl = `${wsProtocol}://${window.location.hostname}:8000/ws/chat/${groupId}/?student_id=${studentId}`;
     const ws = new WebSocket(wsUrl);
+    setConnectionStatus('connecting');
+    setChatNotice({ type: '', message: '' });
+
+    ws.onopen = () => {
+      setConnectionStatus('connected');
+      setChatNotice({ type: 'success', message: 'Chat connected.' });
+    };
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
       if (data.action === 'new_message') {
+        setChatNotice({ type: '', message: '' });
         setMessages((prev) => [
           ...prev,
           {
@@ -142,6 +166,21 @@ export function GroupChatScreen() {
       }
     };
 
+    ws.onerror = () => {
+      setConnectionStatus('disconnected');
+      setChatNotice({ type: 'error', message: 'Chat connection failed. Message actions are temporarily unavailable.' });
+    };
+
+    ws.onclose = () => {
+      setConnectionStatus('disconnected');
+      setWsClient(null);
+      setChatNotice((current) =>
+        current.type === 'error'
+          ? current
+          : { type: 'error', message: 'Chat disconnected. Refresh or reopen the chat to continue messaging.' }
+      );
+    };
+
     setWsClient(ws);
 
     return () => {
@@ -150,37 +189,46 @@ export function GroupChatScreen() {
   }, [groupId, studentId]);
 
   function handleSendMessage(text) {
-    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-      wsClient.send(
-        JSON.stringify({
-          action: 'send_message',
-          message: text,
-        })
-      );
+    if (!wsClient || wsClient.readyState !== WebSocket.OPEN) {
+      setChatNotice({ type: 'error', message: 'Message could not be sent because the chat is disconnected.' });
+      return;
     }
+
+    wsClient.send(
+      JSON.stringify({
+        action: 'send_message',
+        message: text,
+      })
+    );
   }
 
   function handleEditMessage(messageId, newText) {
-    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-      wsClient.send(
-        JSON.stringify({
-          action: 'edit_message',
-          message_id: messageId,
-          content: newText,
-        })
-      );
+    if (!wsClient || wsClient.readyState !== WebSocket.OPEN) {
+      setChatNotice({ type: 'error', message: 'Message could not be edited because the chat is disconnected.' });
+      return;
     }
+
+    wsClient.send(
+      JSON.stringify({
+        action: 'edit_message',
+        message_id: messageId,
+        content: newText,
+      })
+    );
   }
 
   function handleDeleteMessage(messageId) {
-    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-      wsClient.send(
-        JSON.stringify({
-          action: 'delete_message',
-          message_id: messageId,
-        })
-      );
+    if (!wsClient || wsClient.readyState !== WebSocket.OPEN) {
+      setChatNotice({ type: 'error', message: 'Message could not be deleted because the chat is disconnected.' });
+      return;
     }
+
+    wsClient.send(
+      JSON.stringify({
+        action: 'delete_message',
+        message_id: messageId,
+      })
+    );
   }
 
   function handleSearch(query) {
@@ -217,29 +265,33 @@ export function GroupChatScreen() {
   async function fetchSearchTarget(targetOffset, targetId) {
     try {
       const msgRes = await fetch(`/api/chat/${groupId}/messages?student_id=${studentId}&offset=${targetOffset}&limit=${LIMIT}`);
-      if (msgRes.ok) {
-        const { messages: newMsgs } = await msgRes.json();
-
-        if (newMsgs.length < LIMIT) {
-          setHasMore(false);
-        } else {
-          setHasMore(true);
-        }
-
-        setMessages(newMsgs);
-        setOffset(targetOffset + LIMIT);
-
-        setTimeout(() => {
-          const el = document.getElementById(`msg-${targetId}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el.classList.add('bg-yellow-100', 'dark:bg-yellow-900', 'transition-colors', 'duration-500');
-            setTimeout(() => el.classList.remove('bg-yellow-100', 'dark:bg-yellow-900'), 2000);
-          }
-        }, 100);
+      const body = await parseJson(msgRes);
+      if (!msgRes.ok) {
+        throw new Error(body.error || 'Failed to load the selected search result.');
       }
+
+      const { messages: newMsgs } = body;
+
+      if (newMsgs.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
+
+      setMessages(newMsgs);
+      setOffset(targetOffset + LIMIT);
+      setChatNotice({ type: '', message: '' });
+
+      setTimeout(() => {
+        const el = document.getElementById(`msg-${targetId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('bg-yellow-100', 'dark:bg-yellow-900', 'transition-colors', 'duration-500');
+          setTimeout(() => el.classList.remove('bg-yellow-100', 'dark:bg-yellow-900'), 2000);
+        }
+      }, 100);
     } catch (err) {
-      console.error(err);
+      setChatNotice({ type: 'error', message: err.message || 'Failed to navigate to the selected search result.' });
     }
   }
 
@@ -284,6 +336,8 @@ export function GroupChatScreen() {
       searchMatchesCount={searchMatches.length}
       activeSearchIndex={searchMatches.length > 0 ? activeMatchIndex : -1}
       onNavigateSearch={handleNavigateSearch}
+      notice={chatNotice}
+      connectionStatus={connectionStatus}
     />
   );
 }
