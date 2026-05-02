@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Send, ArrowLeft, Pencil, Trash2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { TextInput } from './ui';
+import { GroupSidebar } from './GroupSidebar';
 
 const SENDER_COLORS_LIGHT = [
   '#16A34A', '#9333EA', '#EA580C', '#0891B2', '#DB2777', '#CA8A04', '#2563EB', '#DC2626', '#0D9488', '#7C3AED',
@@ -33,6 +34,9 @@ export function GroupChat({
   searchMatchesCount = 0,
   activeSearchIndex = -1,
   onNavigateSearch,
+  userGroups = [],
+  onGroupClick,
+  activeGroupId,
   notice,
   connectionStatus = 'connecting',
 }) {
@@ -146,53 +150,89 @@ export function GroupChat({
   }
 
   return (
-    <div className="flex flex-col h-screen bg-[#F8F9FA] dark:bg-[#121212]">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 bg-white dark:bg-[#1E1E1E] border-b border-[#E5E7EB] dark:border-[#333333] gap-4">
-        <div className="flex items-center gap-4">
-          <Link to="/dashboard" className="p-2 -ml-2 rounded-full hover:bg-gray-100 dark:hover:bg-[#333333] transition-colors text-gray-600 dark:text-gray-300">
-            <ArrowLeft size={20} />
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-[#212529] dark:text-white">{groupName}</h1>
-            <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{memberCount} members</p>
+    <div className="flex h-screen bg-[#F8F9FA] dark:bg-[#121212] overflow-hidden">
+      <GroupSidebar
+        groups={userGroups}
+        activeGroupId={activeGroupId}
+        onGroupClick={onGroupClick}
+      />
+      <div className="flex flex-col flex-1 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 bg-white dark:bg-[#1E1E1E] border-b border-[#E5E7EB] dark:border-[#333333] gap-4">
+          <div className="flex items-center gap-4">
+            <Link to="/dashboard" className="p-2 -ml-2 rounded-full hover:bg-gray-100 dark:hover:bg-[#333333] transition-colors text-gray-600 dark:text-gray-300">
+              <ArrowLeft size={20} />
+            </Link>
+            <div>
+              <h1 className="text-lg font-semibold text-[#212529] dark:text-white">{groupName}</h1>
+              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{memberCount} members</p>
+            </div>
+          </div>
+          <div className="relative max-w-sm w-full sm:mr-14 flex items-center">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 z-10" size={16} />
+            <TextInput
+              placeholder="Search chat..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              className="pl-9 pr-24 py-2 w-full text-sm bg-[#F1F3F5] dark:bg-[#2C2C2C] m-0"
+            />
+            {searchMatchesCount > 0 && (
+              <div className="absolute right-8 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs text-gray-500">
+                <span>{activeSearchIndex + 1}/{searchMatchesCount}</span>
+                <button
+                  onClick={() => onNavigateSearch?.(1)}
+                  className="p-1 hover:bg-gray-200 dark:hover:bg-[#444] rounded"
+                  title="Previous match (Up)"
+                >
+                  <ChevronUp size={14} />
+                </button>
+                <button
+                  onClick={() => onNavigateSearch?.(-1)}
+                  className="p-1 hover:bg-gray-200 dark:hover:bg-[#444] rounded"
+                  title="Next match (Down)"
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            )}
+            {searchQuery && (
+              <button onClick={clearSearch} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
-        <div className="relative max-w-sm w-full sm:mr-14 flex items-center">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 z-10" size={16} />
-          <TextInput
-            placeholder="Search chat..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            className="pl-9 pr-24 py-2 w-full text-sm bg-[#F1F3F5] dark:bg-[#2C2C2C] m-0"
-          />
-          {searchMatchesCount > 0 && (
-            <div className="absolute right-8 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs text-gray-500">
-              <span>{activeSearchIndex + 1}/{searchMatchesCount}</span>
-              <button
-                onClick={() => onNavigateSearch?.(1)}
-                className="p-1 hover:bg-gray-200 dark:hover:bg-[#444] rounded"
-                title="Previous match (Up)"
-              >
-                <ChevronUp size={14} />
-              </button>
-              <button
-                onClick={() => onNavigateSearch?.(-1)}
-                className="p-1 hover:bg-gray-200 dark:hover:bg-[#444] rounded"
-                title="Next match (Down)"
-              >
-                <ChevronDown size={14} />
-              </button>
+
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto px-6 py-4 space-y-4"
+        >
+          {hasMore && (
+            <div className="text-center py-2">
+              <span className="text-xs text-gray-400">Scroll up to load older messages</span>
             </div>
           )}
-          {searchQuery && (
-            <button onClick={clearSearch} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      </div>
+          {messages.map((message) => (
+            <div key={message.id} id={`msg-${message.id}`} className={`flex ${message.isOwn ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[70%] ${message.isOwn ? 'items-end' : 'items-start'} flex flex-col group`}>
+                {!message.isOwn && (
+                  <span
+                    className="text-sm mb-1 px-3"
+                    style={{
+                      color: SENDER_COLORS_LIGHT[getSenderColorIndex(message.senderId)],
+                    }}
+                  >
+                    {message.senderName}
+                  </span>
+                )}
 
+                <div
+                  className={`rounded-2xl px-4 py-2 ${
+                    message.isOwn
+                      ? 'bg-[#0D6EFD] dark:bg-[#3B82F6] text-white'
+                      : 'bg-[#F1F3F5] text-[#212529] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]'
+                  }`}
       {notice?.message ? (
         <div
           className={`mx-6 mt-4 rounded-2xl px-4 py-3 text-sm ${
@@ -225,72 +265,80 @@ export function GroupChat({
                     color: SENDER_COLORS_LIGHT[getSenderColorIndex(message.senderId)],
                   }}
                 >
-                  {message.senderName}
-                </span>
-              )}
-
-              <div
-                className={`rounded-2xl px-4 py-2 ${
-                  message.isOwn
-                    ? 'bg-[#0D6EFD] dark:bg-[#3B82F6] text-white'
-                    : 'bg-[#F1F3F5] text-[#212529] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]'
-                }`}
-              >
-                {editingId === message.id ? (
-                  <div className="flex flex-col gap-2 min-w-[200px]">
-                    <TextInput
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          commitEdit();
-                        } else if (e.key === 'Escape') {
-                          cancelEdit();
-                        }
-                      }}
-                      className="text-black dark:text-white"
-                      autoFocus
-                    />
-                    <div className="flex gap-2 justify-end">
-                      <button onClick={cancelEdit} className="text-xs opacity-70 hover:opacity-100">Cancel</button>
-                      <button onClick={commitEdit} className="text-xs font-semibold hover:opacity-80">Save</button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <p className="whitespace-pre-wrap wrap-break-word" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>{message.text}</p>
-                    <div className="flex items-center justify-between gap-4 mt-1">
-                      {message.isOwn && canEditOrDelete(message.rawTimestamp, message.utcNow) && (
-                        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => startEditing(message.id, message.text)} className="hover:text-blue-200" title="Edit">
-                            <Pencil size={12} />
-                          </button>
-                          <button onClick={() => onDeleteMessage?.(message.id)} className="hover:text-red-300" title="Delete">
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      )}
-                      <div
-                        className={`text-xs ml-auto flex items-center gap-1 ${
-                          message.isOwn
-                            ? 'text-white/70'
-                            : 'text-[#6C757D] dark:text-[#A0A0A0]'
-                        } text-right`}
-                      >
-                        {message.isEdited && <span className="italic">(edited)</span>}
-                        <span>{formatLocalTime(message.rawTimestamp, message.timestamp)}</span>
+                  {editingId === message.id ? (
+                    <div className="flex flex-col gap-2 min-w-[200px]">
+                      <TextInput
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitEdit();
+                          } else if (e.key === 'Escape') {
+                            cancelEdit();
+                          }
+                        }}
+                        className="text-black dark:text-white"
+                        autoFocus
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <button onClick={cancelEdit} className="text-xs opacity-70 hover:opacity-100">Cancel</button>
+                        <button onClick={commitEdit} className="text-xs font-semibold hover:opacity-80">Save</button>
                       </div>
                     </div>
-                  </>
-                )}
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-wrap wrap-break-word" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>{message.text}</p>
+                      <div className="flex items-center justify-between gap-4 mt-1">
+                        {message.isOwn && canEditOrDelete(message.rawTimestamp, message.utcNow) && (
+                          <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => startEditing(message.id, message.text)} className="hover:text-blue-200" title="Edit">
+                              <Pencil size={12} />
+                            </button>
+                            <button onClick={() => onDeleteMessage?.(message.id)} className="hover:text-red-300" title="Delete">
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        )}
+                        <div
+                          className={`text-xs ml-auto flex items-center gap-1 ${
+                            message.isOwn
+                              ? 'text-white/70'
+                              : 'text-[#6C757D] dark:text-[#A0A0A0]'
+                          } text-right`}
+                        >
+                          {message.isEdited && <span className="italic">(edited)</span>}
+                          <span>{formatLocalTime(message.rawTimestamp, message.timestamp)}</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-        <div ref={messagesEndRef} />
-      </div>
+          ))}
+          <div ref={messagesEndRef} />
+        </div>
 
+        <div className="px-6 py-4 bg-white dark:bg-[#1E1E1E] border-t border-[#E5E7EB] dark:border-[#333333]">
+          <div className="flex items-center gap-3">
+            <TextInput
+              type="text"
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Type a message..."
+              className="flex-1 py-3 bg-[#F8F9FA] border-[#E5E7EB] dark:bg-[#2C2C2C] dark:border-[#333333]"
+            />
+            <button
+              onClick={handleSend}
+              className="p-3 rounded-lg bg-[#0D6EFD] dark:bg-[#3B82F6] text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!inputValue.trim()}
+              aria-label="Send message"
+            >
+              <Send size={20} />
+            </button>
+          </div>
       <div className="px-6 py-4 bg-white dark:bg-[#1E1E1E] border-t border-[#E5E7EB] dark:border-[#333333]">
         <div className="flex items-center gap-3">
           <TextInput

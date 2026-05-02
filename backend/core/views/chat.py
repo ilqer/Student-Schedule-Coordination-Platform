@@ -99,3 +99,47 @@ def fetch_messages(request, group_id):
             })
 
     return JsonResponse({'messages': messages, 'matches': matches_info, 'new_offset': offset}, status=200)
+
+@require_http_methods(['GET'])
+def list_user_groups(request):
+    student_id = request.GET.get('student_id')
+    if not student_id:
+        return JsonResponse({'error': 'student_id is required'}, status=400)
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            '''
+            SELECT
+                g.group_id,
+                g.name,
+                m.content AS last_message,
+                s.name AS last_sender_name,
+                m.timestamp AS last_message_timestamp,
+                (SELECT COUNT(*) FROM group_member gm2 WHERE gm2.group_id = g.group_id) AS member_count
+            FROM group_member gm
+            JOIN "group" g ON g.group_id = gm.group_id
+            LEFT JOIN (
+                SELECT DISTINCT ON (group_id)
+                    group_id, content, student_id, timestamp, message_id
+                FROM message
+                ORDER BY group_id, timestamp DESC, message_id DESC
+            ) m ON m.group_id = g.group_id
+            LEFT JOIN student s ON s.student_id = m.student_id
+            WHERE gm.student_id = %s
+            ORDER BY m.timestamp DESC NULLS LAST, g.name ASC;
+            ''', [student_id]
+        )
+        
+        groups = []
+        for row in cursor.fetchall():
+            gid, name, last_msg, last_sender, last_ts, member_count = row
+            groups.append({
+                'id': gid,
+                'name': name,
+                'lastMessage': last_msg,
+                'lastSender': last_sender,
+                'lastTimestamp': last_ts.isoformat() if last_ts else None,
+                'memberCount': member_count,
+            })
+
+    return JsonResponse({'groups': groups}, status=200)

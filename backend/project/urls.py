@@ -24,7 +24,7 @@ from core.views import (
     update_course,
     update_event,
 )
-from core.views.chat import fetch_messages
+from core.views.chat import fetch_messages, list_user_groups
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -50,5 +50,6 @@ urlpatterns = [
     path('api/groups/<str:group_id>/demote-self', demote_self),
     path('api/groups/<str:group_id>/availability', group_availability),
     path('api/groups/report', group_report),
+    path('api/chat/user-groups', list_user_groups),
     path('api/chat/<str:group_id>/messages', fetch_messages),
 ]
