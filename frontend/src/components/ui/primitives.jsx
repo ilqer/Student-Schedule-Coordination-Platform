@@ -26,7 +26,7 @@ export function AppCard({ children, className = '' }) {
   return (
     <div
       className={joinClasses(
-        'w-full max-w-md bg-[#FFFFFF] dark:bg-[#1E1E1E] rounded-xl shadow-sm border border-[#CED4DA]/30 dark:border-[#333333]/30 p-8 transition-colors duration-200',
+        'w-full bg-[#FFFFFF] dark:bg-[#1E1E1E] rounded-xl shadow-sm border border-[#CED4DA]/30 dark:border-[#333333]/30 p-8 transition-colors duration-200',
         className,
       )}
     >

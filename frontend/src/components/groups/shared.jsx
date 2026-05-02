@@ -1,34 +1,4 @@
-import { AppCard, FormField } from '../ui';
 import { useGroupWorkspace } from './context';
-
-export function GroupSelectionCard({ title = 'Selected Group', description = '' }) {
-  const { groups, selectedGroupId, setSelectedGroupId, selectedGroup, selectClassName } = useGroupWorkspace();
-
-  return (
-    <AppCard className="max-w-none">
-      <h2 className="text-xl font-semibold mb-2">{title}</h2>
-      {description ? <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0] mb-4">{description}</p> : null}
-      <FormField label="Group" htmlFor="selected-group">
-        <select
-          id="selected-group"
-          className={selectClassName}
-          value={selectedGroupId}
-          onChange={(event) => setSelectedGroupId(event.target.value)}
-        >
-          <option value="">Select a group</option>
-          {groups.map((group) => (
-            <option key={group.group_id} value={group.group_id}>
-              {group.name}
-            </option>
-          ))}
-        </select>
-      </FormField>
-      <p className="mt-3 text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-        {selectedGroup ? `${selectedGroup.name} • ${selectedGroup.member_count} members` : 'No group selected.'}
-      </p>
-    </AppCard>
-  );
-}
 
 export function AvailabilityResultsTable({ rows }) {
   return (
