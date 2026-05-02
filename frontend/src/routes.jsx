@@ -31,12 +31,12 @@ export const router = createBrowserRouter([
         Component: GroupChatScreen,
       },
       {
-        path: 'schedule',
-        Component: ScheduleScreen,
-      },
-      {
         Component: GroupWorkspaceRoot,
         children: [
+          {
+            path: 'schedule',
+            Component: ScheduleScreen,
+          },
           {
             path: 'groups',
             Component: DashboardPage,
