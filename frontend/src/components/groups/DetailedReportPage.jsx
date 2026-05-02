@@ -4,7 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useGroupWorkspace } from './context';
 
 export function DetailedReportPage() {
-  const { selectedGroup, selectedGroupId, studentId } = useGroupWorkspace();
+  const { selectedGroupId, studentId } = useGroupWorkspace();
   const [reportData, setReportData] = useState(null);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);

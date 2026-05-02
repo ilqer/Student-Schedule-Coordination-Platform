@@ -6,9 +6,6 @@ export function AvailabilityPage() {
   const { DAY_OPTIONS, availabilityForm, updateAvailabilityForm, handleLoadAvailability, availabilityRows, selectedGroup } =
     useGroupWorkspace();
 
-  const selectClassName =
-    'w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-white transition-all cursor-pointer shadow-sm';
-
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-2">
