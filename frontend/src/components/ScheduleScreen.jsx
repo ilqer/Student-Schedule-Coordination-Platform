@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CalendarDays, Clock3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
-import { PrimaryButton, TextInput } from './ui';
+import { AlertCircle, CalendarDays, Clock3, Loader2, Plus, Search, Trash2, Info, BookOpen } from 'lucide-react';
+import { TextInput } from './ui';
 import { apiDelete, apiGet, apiPost } from '../utils/api';
 
 const DAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const selectClassName =
-  'w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-2.5 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]';
+  'w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-white transition-all';
+
 const eventFormDefaults = {
   title: '',
   kind: 'one-time',
@@ -30,11 +30,11 @@ function courseKey(courseCode, sectionId) {
 function formatEventLabel(event) {
   if (event.kind === 'weekly') {
     const days = (event.by_days || []).join(', ') || 'No day';
-    return `Weekly - ${days} - ${event.start_time}-${event.end_time}`;
+    return `Weekly • ${days} • ${event.start_time}-${event.end_time}`;
   }
 
   const dayText = event.date || 'No date';
-  return `${dayText} - ${event.start_time}-${event.end_time}`;
+  return `${dayText} • ${event.start_time}-${event.end_time}`;
 }
 
 function formatConflict(conflict) {
@@ -50,14 +50,6 @@ function formatConflict(conflict) {
   }
 
   return `${typeLabel} ${conflict.conflicting_id}`;
-}
-
-function normalizeFeedbackType(type) {
-  if (type === 'success') {
-    return 'success';
-  }
-
-  return 'error';
 }
 
 export function ScheduleScreen() {
@@ -129,11 +121,7 @@ export function ScheduleScreen() {
       setEnrolledCourses(data.courses || []);
       setPersonalEvents(data.events || []);
     } catch (error) {
-      if (error.status === 404) {
-        setFeedback({ type: 'error', message: 'Student not found. Please login again.' });
-      } else {
-        setFeedback({ type: 'error', message: error.message });
-      }
+      setFeedback({ type: 'error', message: error.message });
     } finally {
       setIsScheduleLoading(false);
     }
@@ -295,363 +283,344 @@ export function ScheduleScreen() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] md:flex-row md:items-start md:justify-between">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-[#212529] dark:text-[#E0E0E0]">Personal Schedule</h1>
-          <p className="max-w-xl text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-            Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Personal Schedule</h1>
+        <p className="text-gray-500 dark:text-gray-400">
+          Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
+        </p>
       </div>
 
-        {feedback.message ? (
-          <div
-            className={`flex items-start gap-3 rounded-2xl px-4 py-3 text-sm ${
-              normalizeFeedbackType(feedback.type) === 'success'
-                ? 'border border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534]/40 dark:bg-[#052E16] dark:text-[#BBF7D0]'
-                : 'border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3F1111] dark:text-[#FECACA]'
-            }`}
-          >
-            <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <span>{feedback.message}</span>
-          </div>
-        ) : null}
+      {feedback.message && (
+        <div className={`flex items-start gap-3 rounded-2xl p-4 text-sm font-medium animate-in fade-in slide-in-from-top-2 duration-300 ${
+          feedback.type === 'success'
+            ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30'
+            : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30'
+        }`}>
+          <AlertCircle size={18} className="shrink-0" />
+          <span>{feedback.message}</span>
+        </div>
+      )}
 
-        {conflicts.length > 0 ? (
-          <div className="rounded-2xl border border-[#FECACA] bg-[#FFF1F2] p-4 text-sm text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3F1111] dark:text-[#FECACA]">
-            <p className="font-semibold">Detected overlaps</p>
-            <ul className="mt-2 space-y-1">
-              {conflicts.map((conflict, index) => (
-                <li key={`${conflict.type}-${conflict.conflicting_id}-${index}`}>{formatConflict(conflict)}</li>
-              ))}
-            </ul>
+      {conflicts.length > 0 && (
+        <div className="rounded-2xl border-2 border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/10 p-5 text-sm">
+          <div className="flex items-center gap-2 text-red-800 dark:text-red-400 font-bold mb-3">
+            <AlertCircle size={18} />
+            <span>Schedule Conflict Detected</span>
           </div>
-        ) : null}
+          <ul className="space-y-2 text-red-700 dark:text-red-300/80">
+            {conflicts.map((conflict, index) => (
+              <li key={index} className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />
+                {formatConflict(conflict)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
-        <div className="grid gap-6 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3">
-          <section className="flex flex-col space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
-            <div className="flex items-center gap-3">
-              <Search size={18} className="text-[#0D6EFD] dark:text-[#60A5FA]" />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left Column: Search & Filter */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl border border-gray-200 dark:border-[#333333] p-6 shadow-sm overflow-hidden">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2.5 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
+                <Search size={20} className="text-blue-600 dark:text-blue-400" />
+              </div>
               <div>
-                <h2 className="text-lg font-semibold">Search & Filter Courses</h2>
-                <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">Results are fetched from the schedule API.</p>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-white">Search & Filter Courses</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Results are fetched from the Bilkent Course database.</p>
               </div>
             </div>
 
-            <div className="space-y-4">
-              <TextInput
-                value={filters.query}
-                onChange={(event) => updateFilter('query', event.target.value)}
-                placeholder="Search by course code or title"
-              />
-
-              <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+              <div className="relative">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  value={filters.query}
+                  onChange={(e) => updateFilter('query', e.target.value)}
+                  placeholder="Search by code or title..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 dark:border-[#333333] bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <select
                   className={selectClassName}
                   value={filters.dept}
-                  onChange={(event) => updateFilter('dept', event.target.value)}
+                  onChange={(e) => updateFilter('dept', e.target.value)}
                 >
-                  <option value="">All departments</option>
-                  {deptOptions.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
+                  <option value="">All Depts</option>
+                  {deptOptions.map((dept) => <option key={dept} value={dept}>{dept}</option>)}
                 </select>
-
                 <select
                   className={selectClassName}
                   value={filters.day}
-                  onChange={(event) => updateFilter('day', event.target.value)}
+                  onChange={(e) => updateFilter('day', e.target.value)}
                 >
-                  <option value="">Any day</option>
-                  {DAY_ORDER.map((day) => (
-                    <option key={day} value={day}>
-                      {day}
-                    </option>
-                  ))}
+                  <option value="">Any Day</option>
+                  {DAY_ORDER.map((day) => <option key={day} value={day}>{day}</option>)}
                 </select>
-
-                <TextInput
-                  type="time"
-                  value={filters.startAfter}
-                  onChange={(event) => updateFilter('startAfter', event.target.value)}
-                />
               </div>
             </div>
 
-            {isCourseSearchLoading ? (
-              <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
-                <Loader2 size={16} className="animate-spin" />
-                Loading course results...
-              </div>
-            ) : courseResults.length === 0 ? (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
-                No course sections matched these filters.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {courseResults.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((course) => {
-                  const key = courseKey(course.course_code, course.section_id);
-                  const isEnrolled = enrolledCourseCodes.has(course.course_code) || course.is_enrolled;
-                  const isMutating = courseActionKey === key;
+            <div className="space-y-4 min-h-[400px]">
+              {isCourseSearchLoading ? (
+                <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
+                  <Loader2 size={32} className="animate-spin text-blue-500" />
+                  <p className="font-medium">Fetching courses...</p>
+                </div>
+              ) : courseResults.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3 bg-gray-50 dark:bg-[#161616] rounded-2xl border border-dashed border-gray-200 dark:border-[#333333]">
+                   <BookOpen size={40} className="opacity-20" />
+                   <p className="font-medium text-sm">No courses found matching your criteria.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {courseResults.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((course) => {
+                    const key = courseKey(course.course_code, course.section_id);
+                    const isEnrolled = enrolledCourseCodes.has(course.course_code) || course.is_enrolled;
+                    const isMutating = courseActionKey === key;
 
-                  return (
-                    <article
-                      key={key}
-                      className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-[#DBEAFE] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] dark:bg-[#1D4ED8]/20 dark:text-[#93C5FD]">
-                              {course.course_code}
-                            </span>
-                            <span className="text-xs text-[#6C757D] dark:text-[#A0A0A0]">Section {course.section_id}</span>
-                            <span className="text-xs text-[#6C757D] dark:text-[#A0A0A0]">Quota {course.quota}</span>
+                    return (
+                      <div key={key} className="bg-white dark:bg-[#252525] rounded-2xl border border-gray-100 dark:border-[#333333] p-5 hover:shadow-md transition-all group">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-3">
+                              <span className="px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-tight">
+                                {course.course_code}
+                              </span>
+                              <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">Section {course.section_id}</span>
+                            </div>
+                            <h3 className="font-bold text-lg text-gray-900 dark:text-white">{course.course_name}</h3>
+                            <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
+                               <p className="font-medium">{course.instructor}</p>
+                               <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
+                               <p>{course.weekly_schedule}</p>
+                            </div>
                           </div>
-                          <h3 className="font-semibold">{course.course_name}</h3>
-                          <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.instructor}</p>
-                          <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.weekly_schedule}</p>
+                          <button
+                            onClick={() => handleAddCourse(course)}
+                            disabled={isEnrolled || isMutating || !studentId}
+                            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                               isEnrolled 
+                               ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30' 
+                               : 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20 disabled:bg-gray-200 dark:disabled:bg-[#333333] disabled:text-gray-400 dark:disabled:text-gray-500 disabled:shadow-none'
+                            }`}
+                          >
+                            {isMutating ? <Loader2 size={16} className="animate-spin" /> : isEnrolled ? null : <Plus size={16} />}
+                            {isEnrolled ? 'Enrolled' : isMutating ? 'Adding...' : 'Add Course'}
+                          </button>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleAddCourse(course)}
-                          disabled={isEnrolled || isMutating || !studentId}
-                          className="inline-flex items-center gap-2 rounded-full bg-[#0D6EFD] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#94A3B8]"
-                        >
-                          {isMutating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                          {isEnrolled ? 'Enrolled' : isMutating ? 'Adding...' : 'Add'}
-                        </button>
                       </div>
-                    </article>
-                  );
-                })}
-                {Math.ceil(courseResults.length / itemsPerPage) > 1 && (
-                  <div className="mt-4 flex items-center justify-between border-t border-[#CED4DA]/60 pt-4 dark:border-[#333333]">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="rounded-lg border border-[#CED4DA] px-3 py-1.5 text-sm font-medium text-[#212529] transition-colors hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                      Page {currentPage} of {Math.ceil(courseResults.length / itemsPerPage)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage((p) => Math.min(Math.ceil(courseResults.length / itemsPerPage), p + 1))}
-                      disabled={currentPage === Math.ceil(courseResults.length / itemsPerPage)}
-                      className="rounded-lg border border-[#CED4DA] px-3 py-1.5 text-sm font-medium text-[#212529] transition-colors hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
-                    >
-                      Next
-                    </button>
+                    );
+                  })}
+                  
+                  {/* Pagination */}
+                  <div className="flex items-center justify-between pt-6 border-t border-gray-100 dark:border-[#333333]">
+                    <p className="text-sm font-medium text-gray-500">
+                       Page <span className="text-gray-900 dark:text-white font-bold">{currentPage}</span> of {Math.ceil(courseResults.length / itemsPerPage)}
+                    </p>
+                    <div className="flex gap-2">
+                       <button
+                         onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                         disabled={currentPage === 1}
+                         className="px-4 py-2 rounded-xl border border-gray-200 dark:border-[#333333] text-sm font-bold disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-[#2C2C2C] transition-colors"
+                       >
+                         Previous
+                       </button>
+                       <button
+                         onClick={() => setCurrentPage(p => Math.min(Math.ceil(courseResults.length / itemsPerPage), p + 1))}
+                         disabled={currentPage === Math.ceil(courseResults.length / itemsPerPage)}
+                         className="px-4 py-2 rounded-xl border border-gray-200 dark:border-[#333333] text-sm font-bold disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-[#2C2C2C] transition-colors"
+                       >
+                         Next
+                       </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
-          </section>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
 
-          <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
-            <div className="flex items-center gap-3">
-              <CalendarDays size={18} className="text-[#0D6EFD] dark:text-[#60A5FA]" />
-              <div>
-                <h2 className="text-lg font-semibold">Current Personal Schedule</h2>
-                <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                  Courses and personal events are loaded from backend schedule data.
-                </p>
+        {/* Right Column: Active Schedule & Add Event */}
+        <div className="space-y-6">
+          {/* Current Schedule Summary */}
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl border border-gray-200 dark:border-[#333333] p-6 shadow-sm">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2.5 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
+                <CalendarDays size={20} className="text-purple-600 dark:text-purple-400" />
               </div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Active Schedule</h2>
             </div>
 
-            {isScheduleLoading ? (
-              <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
-                <Loader2 size={16} className="animate-spin" />
-                Loading schedule...
-              </div>
-            ) : (
-              <>
-                <div className="space-y-3">
-                  <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
-                    Enrolled Courses
-                  </h3>
+            <div className="space-y-6">
+               <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest px-1">Courses</h3>
                   {enrolledCourses.length === 0 ? (
-                    <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
-                      You have no enrolled courses.
-                    </div>
+                    <p className="text-sm text-gray-500 italic px-1">No courses enrolled yet.</p>
                   ) : (
-                    enrolledCourses.map((course) => {
-                      const key = courseKey(course.course_code, course.section_id);
-                      const isRemoving = courseActionKey === key;
-
-                      return (
-                        <article
-                          key={key}
-                          className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="font-semibold">
-                                {course.course_code} - {course.section_id}
-                              </p>
-                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.course_name}</p>
-                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{course.weekly_schedule}</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveCourse(course.course_code, course.section_id)}
-                              disabled={isRemoving}
-                              className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
-                            >
-                              {isRemoving ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                              Remove
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })
+                    enrolledCourses.map(course => (
+                      <div key={courseKey(course.course_code, course.section_id)} className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-[#2C2C2C] border border-gray-100 dark:border-[#333333]">
+                         <div className="min-w-0">
+                           <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{course.course_code}-{course.section_id}</p>
+                           <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{course.course_name}</p>
+                         </div>
+                         <button 
+                           onClick={() => handleRemoveCourse(course.course_code, course.section_id)}
+                           className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+                         >
+                           <Trash2 size={16} />
+                         </button>
+                      </div>
+                    ))
                   )}
-                </div>
+               </div>
 
-                <div className="space-y-3">
-                  <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6C757D] dark:text-[#A0A0A0]">
-                    Custom Events
-                  </h3>
+               <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest px-1">Custom Events</h3>
                   {personalEvents.length === 0 ? (
-                    <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 text-sm text-[#6C757D] dark:border-[#333333] dark:bg-[#161616] dark:text-[#A0A0A0]">
-                      You have no custom events.
-                    </div>
+                    <p className="text-sm text-gray-500 italic px-1">No custom events added.</p>
                   ) : (
-                    personalEvents.map((event) => {
-                      const isDeleting = eventActionId === event.event_id;
-
-                      return (
-                        <article
-                          key={event.event_id}
-                          className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FA] p-4 dark:border-[#333333] dark:bg-[#161616]"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="font-semibold">{event.title}</p>
-                              <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{formatEventLabel(event)}</p>
-                              {event.note ? <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{event.note}</p> : null}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveEvent(event.event_id, event.title)}
-                              disabled={isDeleting}
-                              className="inline-flex items-center gap-2 rounded-full border border-[#FCA5A5] px-3 py-2 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#7F1D1D] dark:text-[#FCA5A5] dark:hover:bg-[#3F1111]"
-                            >
-                              {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                              Delete
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })
+                    personalEvents.map(event => (
+                      <div key={event.event_id} className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-[#2C2C2C] border border-gray-100 dark:border-[#333333]">
+                         <div className="min-w-0">
+                           <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{event.title}</p>
+                           <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{formatEventLabel(event)}</p>
+                         </div>
+                         <button 
+                           onClick={() => handleRemoveEvent(event.event_id, event.title)}
+                           className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+                         >
+                           <Trash2 size={16} />
+                         </button>
+                      </div>
+                    ))
                   )}
-                </div>
-              </>
-            )}
-          </section>
+               </div>
+            </div>
+          </div>
 
-          <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
-            <div className="flex items-center gap-3">
-              <Clock3 size={18} className="text-[#0D6EFD] dark:text-[#60A5FA]" />
-              <div>
-                <h2 className="text-lg font-semibold">Add Custom Event</h2>
-                <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-                  One-time and weekly event entries are validated and checked for overlaps by the backend.
-                </p>
+          {/* Add Custom Event Form */}
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl border border-gray-200 dark:border-[#333333] p-6 shadow-sm">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2.5 bg-orange-50 dark:bg-orange-900/20 rounded-xl">
+                <Clock3 size={20} className="text-orange-600 dark:text-orange-400" />
               </div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Custom Event</h2>
             </div>
 
             <div className="space-y-4">
-              <TextInput
-                value={eventForm.title}
-                onChange={(event) => updateEventForm('title', event.target.value)}
-                placeholder="Event title"
-              />
-
-              <select
-                className={selectClassName}
-                value={eventForm.kind}
-                onChange={(event) => updateEventForm('kind', event.target.value)}
-              >
-                <option value="one-time">One-time event</option>
-                <option value="weekly">Weekly event</option>
-              </select>
-
-              {eventForm.kind === 'one-time' ? (
-                <TextInput
-                  type="date"
-                  value={eventForm.date}
-                  onChange={(event) => updateEventForm('date', event.target.value)}
+              <div>
+                 <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Event Title</label>
+                 <TextInput
+                  value={eventForm.title}
+                  onChange={(e) => updateEventForm('title', e.target.value)}
+                  placeholder="e.g. Study Session"
                 />
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {DAY_ORDER.map((day) => {
-                    const active = eventForm.byDays.includes(day);
+              </div>
 
-                    return (
+              <div className="grid grid-cols-2 gap-3">
+                 <div>
+                    <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Kind</label>
+                    <select
+                      className={selectClassName}
+                      value={eventForm.kind}
+                      onChange={(e) => updateEventForm('kind', e.target.value)}
+                    >
+                      <option value="one-time">One-time</option>
+                      <option value="weekly">Weekly</option>
+                    </select>
+                 </div>
+                 {eventForm.kind === 'one-time' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Date</label>
+                      <TextInput
+                        type="date"
+                        value={eventForm.date}
+                        onChange={(e) => updateEventForm('date', e.target.value)}
+                      />
+                    </div>
+                 )}
+              </div>
+
+              {eventForm.kind === 'weekly' && (
+                <div>
+                   <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Repeat On</label>
+                   <div className="flex flex-wrap gap-2">
+                    {DAY_ORDER.map((day) => (
                       <button
                         key={day}
                         type="button"
                         onClick={() => toggleWeeklyDay(day)}
-                        className={`rounded-full px-3 py-2 text-sm font-semibold transition-colors ${
-                          active
-                            ? 'bg-[#0D6EFD] text-white'
-                            : 'border border-[#CED4DA] text-[#212529] hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]'
+                        className={`w-10 h-10 rounded-xl text-xs font-bold transition-all ${
+                          eventForm.byDays.includes(day)
+                            ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
+                            : 'bg-gray-100 dark:bg-[#2C2C2C] text-gray-500 dark:text-gray-400 hover:bg-gray-200'
                         }`}
                       >
                         {day}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <TextInput
-                  type="time"
-                  value={eventForm.startTime}
-                  onChange={(event) => updateEventForm('startTime', event.target.value)}
-                />
-                <TextInput
-                  type="time"
-                  value={eventForm.endTime}
-                  onChange={(event) => updateEventForm('endTime', event.target.value)}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Start Time</label>
+                  <TextInput
+                    type="time"
+                    value={eventForm.startTime}
+                    onChange={(e) => updateEventForm('startTime', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">End Time</label>
+                  <TextInput
+                    type="time"
+                    value={eventForm.endTime}
+                    onChange={(e) => updateEventForm('endTime', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-1.5 px-1">Notes (Optional)</label>
+                <textarea
+                  value={eventForm.note}
+                  onChange={(e) => updateEventForm('note', e.target.value)}
+                  placeholder="Details about the event..."
+                  className="min-h-24 w-full rounded-xl border border-gray-200 dark:border-[#333333] bg-white dark:bg-[#2C2C2C] px-4 py-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
                 />
               </div>
 
-              <textarea
-                value={eventForm.note}
-                onChange={(event) => updateEventForm('note', event.target.value)}
-                placeholder="Optional note"
-                className="min-h-28 w-full rounded-lg border border-[#CED4DA] bg-white px-4 py-3 text-[#212529] focus:outline-none focus:ring-2 focus:ring-[#0D6EFD] dark:border-[#333333] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]"
-              />
-
-              <PrimaryButton type="button" onClick={handleAddEvent} disabled={isEventSubmitting || !studentId}>
+              <button 
+                onClick={handleAddEvent}
+                disabled={isEventSubmitting || !studentId}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all disabled:opacity-50"
+              >
                 {isEventSubmitting ? (
-                  <span className="inline-flex items-center gap-2">
+                  <span className="flex items-center justify-center gap-2">
                     <Loader2 size={16} className="animate-spin" />
-                    Adding...
+                    Processing...
                   </span>
                 ) : (
-                  'Add Event'
+                  'Save Custom Event'
                 )}
-              </PrimaryButton>
+              </button>
             </div>
+          </div>
 
-            <div className="rounded-2xl border border-dashed border-[#BFDBFE] bg-[#EFF6FF] p-4 text-sm text-[#1D4ED8] dark:border-[#1D4ED8]/50 dark:bg-[#172554] dark:text-[#BFDBFE]">
-              When a new course or event overlaps with existing schedule entries, conflict details are shown above with
-              exact day and time.
-            </div>
-          </section>
+          <div className="bg-yellow-50 dark:bg-yellow-900/10 border border-yellow-100 dark:border-yellow-900/30 rounded-2xl p-4 flex items-start gap-3">
+             <Info className="w-5 h-5 text-yellow-600 shrink-0 mt-0.5" />
+             <p className="text-xs text-yellow-800 dark:text-yellow-500 leading-relaxed font-medium">
+               The system automatically checks for conflicts. You cannot add a course or event that overlaps with your current commitments.
+             </p>
+          </div>
         </div>
+      </div>
     </div>
   );
 }

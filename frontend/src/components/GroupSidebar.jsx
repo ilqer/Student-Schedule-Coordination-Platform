@@ -1,4 +1,6 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 
 export function GroupSidebar({ groups, activeGroupId, onGroupClick }) {
   function formatLastTimestamp(ts) {
@@ -14,7 +16,10 @@ export function GroupSidebar({ groups, activeGroupId, onGroupClick }) {
 
   return (
     <div className="w-80 border-r border-[#E5E7EB] dark:border-[#333333] flex flex-col bg-white dark:bg-[#1E1E1E] h-full">
-      <div className="p-4 border-b border-[#E5E7EB] dark:border-[#333333]">
+      <div className="p-4 border-b border-[#E5E7EB] dark:border-[#333333] flex items-center gap-3">
+        <Link to="/dashboard" className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-[#333333] transition-colors text-gray-600 dark:text-gray-300">
+          <ArrowLeft size={20} />
+        </Link>
         <h2 className="text-xl font-bold dark:text-white">Chats</h2>
       </div>
       <div className="flex-1 overflow-y-auto">

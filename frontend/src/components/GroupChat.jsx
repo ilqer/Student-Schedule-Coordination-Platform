@@ -160,9 +160,6 @@ export function GroupChat({
       <div className="flex flex-col flex-1 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 bg-white dark:bg-[#1E1E1E] border-b border-[#E5E7EB] dark:border-[#333333] gap-4">
           <div className="flex items-center gap-4">
-            <Link to="/dashboard" className="p-2 -ml-2 rounded-full hover:bg-gray-100 dark:hover:bg-[#333333] transition-colors text-gray-600 dark:text-gray-300">
-              <ArrowLeft size={20} />
-            </Link>
             <div>
               <h1 className="text-lg font-semibold text-[#212529] dark:text-white">{groupName}</h1>
               <p className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">{memberCount} members</p>
