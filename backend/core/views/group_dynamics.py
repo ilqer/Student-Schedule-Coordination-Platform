@@ -870,9 +870,9 @@ def demote_self(request, group_id):
             if not is_admin:
                 return JsonResponse({'error': 'You are not an admin.'}, status=409)
 
-            if admin_count == 1 and member_count > 1:
+            if admin_count == 1:
                 return JsonResponse({
-                    'error': 'Last admin cannot demote themselves while other members remain. Assign another admin first.'
+                    'error': 'Last admin cannot demote themselves. Assign another admin first or delete the group.'
                 }, status=409)
 
             cursor.execute(QUERIES['remove_member_admin_role'], {'group_id': group_id, 'student_id': student_id})
