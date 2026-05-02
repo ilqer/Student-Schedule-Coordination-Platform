@@ -71,6 +71,18 @@ SELECT student_id, group_id, %(event_id)s, %(response_status)s
 FROM group_member
 WHERE group_id = %(group_id)s;
 
+-- name: invite_member_to_existing_group_events
+INSERT INTO invited_to (student_id, group_id, event_id, response_status)
+SELECT %(student_id)s, ge.organizer_group_id, ge.event_id, %(response_status)s
+FROM group_event ge
+WHERE ge.organizer_group_id = %(group_id)s
+ON CONFLICT (student_id, group_id, event_id) DO NOTHING;
+
+-- name: ensure_single_event_invitation
+INSERT INTO invited_to (student_id, group_id, event_id, response_status)
+VALUES (%(student_id)s, %(group_id)s, %(event_id)s, %(response_status)s)
+ON CONFLICT (student_id, group_id, event_id) DO NOTHING;
+
 -- name: event_invitation_exists
 SELECT 1
 FROM invited_to

@@ -68,6 +68,13 @@ export function GroupWorkspaceProvider({ children }) {
   const [overridingRespondConflicts, setOverridingRespondConflicts] = useState([]);
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    if (message) {
+      const timer = setTimeout(() => setMessage(''), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [message]);
+
   const [createForm, setCreateForm] = useState({
     name: '',
     category: '',

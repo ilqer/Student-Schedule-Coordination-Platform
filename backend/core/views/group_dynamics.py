@@ -488,7 +488,15 @@ def respond_to_group_event(request, group_id, event_id):
             if _fetch_one(cursor, 'group_event_exists', {'group_id': group_id, 'event_id': event_id}) is None:
                 return JsonResponse({'error': 'Group event not found.'}, status=404)
             if _fetch_one(cursor, 'event_invitation_exists', {'group_id': group_id, 'event_id': event_id, 'student_id': student_id}) is None:
-                return JsonResponse({'error': 'Invitation not found for this user.'}, status=404)
+                cursor.execute(
+                    QUERIES['ensure_single_event_invitation'],
+                    {
+                        'student_id': student_id,
+                        'group_id': group_id,
+                        'event_id': event_id,
+                        'response_status': 'pending',
+                    },
+                )
 
             if response_status == 'accepted' and not override_conflict:
                 cursor.execute(QUERIES['group_event_details'], {'group_id': group_id, 'event_id': event_id})
@@ -690,6 +698,15 @@ def decide_join_request(request, group_id, request_id):
                 return JsonResponse({'error': 'Pending join request not found.'}, status=404)
 
             _, joining_student_id, _ = decision_row
+            if status == 'approved':
+                cursor.execute(
+                    QUERIES['invite_member_to_existing_group_events'],
+                    {
+                        'student_id': joining_student_id,
+                        'group_id': group_id,
+                        'response_status': 'pending',
+                    },
+                )
 
     return JsonResponse({'request_id': request_id, 'status': status})
 
