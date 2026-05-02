@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { CalendarClock, CalendarDays, LayoutDashboard, ListFilter, Menu, PlusCircle, UserCog, X, ChartSpline } from 'lucide-react';
+import { CalendarClock, CalendarDays, LayoutDashboard, ListFilter, Menu, PlusCircle, UserCog, X, ChartSpline, CalendarPlus } from 'lucide-react';
 import { AppCard, FormField, TextInput } from '../ui';
 import { useGroupWorkspace } from './context';
 
@@ -9,6 +9,7 @@ const navItems = [
   { to: '/create-group', label: 'Create Group', icon: PlusCircle },
   { to: '/find-groups', label: 'Find Groups', icon: ListFilter },
   { to: '/member-management', label: 'Member Management', icon: UserCog },
+  { to: '/group-events', label: 'Group Events', icon: CalendarPlus },
   { to: '/availability', label: 'Collective Availability', icon: CalendarClock },
   { to: '/schedule', label: 'Personal Schedule', icon: CalendarDays },
   { to: '/detailed-report', label: 'Detailed Report', icon: ChartSpline },

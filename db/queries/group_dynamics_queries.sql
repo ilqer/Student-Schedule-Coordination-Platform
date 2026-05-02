@@ -18,6 +18,86 @@ VALUES (%(student_id)s, %(group_id)s, CURRENT_TIMESTAMP);
 INSERT INTO admin_member (student_id, group_id, admin_notes)
 VALUES (%(student_id)s, %(group_id)s, %(admin_notes)s);
 
+-- name: list_group_events
+SELECT
+    ge.event_id,
+    e.title,
+    e.date,
+    e.start_time,
+    e.end_time,
+    ge.location,
+    ge.approval_status,
+    ge.organizer_student_id,
+    s.name AS organizer_name,
+    COALESCE(inv.response_status, 'pending') AS my_response_status,
+    COALESCE(stats.accepted_count, 0) AS accepted_count,
+    COALESCE(stats.rejected_count, 0) AS rejected_count,
+    COALESCE(stats.pending_count, 0) AS pending_count
+FROM group_event ge
+JOIN event e
+  ON e.event_id = ge.event_id
+JOIN student s
+  ON s.student_id = ge.organizer_student_id
+LEFT JOIN invited_to inv
+  ON inv.event_id = ge.event_id
+ AND inv.group_id = ge.organizer_group_id
+ AND inv.student_id = %(student_id)s
+LEFT JOIN (
+    SELECT
+        event_id,
+        group_id,
+        COUNT(*) FILTER (WHERE response_status = 'accepted') AS accepted_count,
+        COUNT(*) FILTER (WHERE response_status = 'rejected') AS rejected_count,
+        COUNT(*) FILTER (WHERE response_status = 'pending') AS pending_count
+    FROM invited_to
+    GROUP BY event_id, group_id
+) stats
+  ON stats.event_id = ge.event_id
+ AND stats.group_id = ge.organizer_group_id
+WHERE ge.organizer_group_id = %(group_id)s
+ORDER BY e.date ASC, e.start_time ASC, e.title ASC;
+
+-- name: create_group_event
+INSERT INTO event (event_id, title, date, start_time, end_time, recurrence_rule)
+VALUES (%(event_id)s, %(title)s, %(date)s, %(start_time)s, %(end_time)s, NULL);
+
+-- name: create_group_event_record
+INSERT INTO group_event (event_id, location, approval_status, organizer_student_id, organizer_group_id)
+VALUES (%(event_id)s, %(location)s, %(approval_status)s, %(organizer_student_id)s, %(organizer_group_id)s);
+
+-- name: invite_group_members_to_event
+INSERT INTO invited_to (student_id, group_id, event_id, response_status)
+SELECT student_id, group_id, %(event_id)s, %(response_status)s
+FROM group_member
+WHERE group_id = %(group_id)s;
+
+-- name: event_invitation_exists
+SELECT 1
+FROM invited_to
+WHERE student_id = %(student_id)s
+  AND group_id = %(group_id)s
+  AND event_id = %(event_id)s;
+
+-- name: group_event_exists
+SELECT 1
+FROM group_event
+WHERE event_id = %(event_id)s
+  AND organizer_group_id = %(group_id)s;
+
+-- name: group_event_details
+SELECT e.title, e.date, e.start_time, e.end_time, ge.location, ge.approval_status
+FROM group_event ge
+JOIN event e ON e.event_id = ge.event_id
+WHERE ge.event_id = %(event_id)s
+  AND ge.organizer_group_id = %(group_id)s;
+
+-- name: update_event_invitation_response
+UPDATE invited_to
+SET response_status = %(response_status)s
+WHERE student_id = %(student_id)s
+  AND group_id = %(group_id)s
+  AND event_id = %(event_id)s;
+
 -- =========================================================
 -- B) GROUP SEARCH / FILTER / SORT + JOIN REQUEST
 -- =========================================================

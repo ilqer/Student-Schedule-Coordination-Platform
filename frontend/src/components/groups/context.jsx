@@ -20,7 +20,9 @@ function apiGet(url, studentId) {
   }).then(async (response) => {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(body.error || 'Request failed.');
+      const error = new Error(body.error || 'Request failed.');
+      error.body = body;
+      throw error;
     }
     return body;
   });
@@ -37,7 +39,9 @@ function apiPost(url, studentId, payload) {
   }).then(async (response) => {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(body.error || 'Request failed.');
+      const error = new Error(body.error || 'Request failed.');
+      error.body = body;
+      throw error;
     }
     return body;
   });
@@ -53,6 +57,9 @@ export function GroupWorkspaceProvider({ children }) {
   const [members, setMembers] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
   const [availabilityRows, setAvailabilityRows] = useState([]);
+  const [groupEvents, setGroupEvents] = useState([]);
+  const [groupEventConflicts, setGroupEventConflicts] = useState([]);
+  const [groupEventLocationConflicts, setGroupEventLocationConflicts] = useState([]);
   const [message, setMessage] = useState('');
 
   const [createForm, setCreateForm] = useState({
@@ -79,6 +86,14 @@ export function GroupWorkspaceProvider({ children }) {
     slotMinutes: '60',
   });
 
+  const [groupEventForm, setGroupEventForm] = useState({
+    title: '',
+    date: '',
+    startTime: '12:00',
+    endTime: '13:00',
+    location: '',
+  });
+
   const selectedGroup = useMemo(
     () => groups.find((group) => group.group_id === selectedGroupId) || null,
     [groups, selectedGroupId],
@@ -101,6 +116,10 @@ export function GroupWorkspaceProvider({ children }) {
 
   function updateAvailabilityForm(field, value) {
     setAvailabilityForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function updateGroupEventForm(field, value) {
+    setGroupEventForm((current) => ({ ...current, [field]: value }));
   }
 
   async function loadGroups() {
@@ -129,6 +148,9 @@ export function GroupWorkspaceProvider({ children }) {
         setMembers([]);
         setPendingRequests([]);
         setAvailabilityRows([]);
+        setGroupEvents([]);
+        setGroupEventConflicts([]);
+        setGroupEventLocationConflicts([]);
       }
     } catch (error) {
       setMessage(error.message);
@@ -169,6 +191,21 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
+  async function loadGroupEvents(groupId) {
+    if (!groupId) {
+      setGroupEvents([]);
+      return;
+    }
+
+    try {
+      const data = await apiGet(`/api/groups/${groupId}/events?student_id=${encodeURIComponent(studentId)}`, studentId);
+      setGroupEvents(data.events || []);
+    } catch (error) {
+      setGroupEvents([]);
+      setMessage(error.message);
+    }
+  }
+
   useEffect(() => {
     loadGroups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +234,11 @@ export function GroupWorkspaceProvider({ children }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedGroupId, isSelectedGroupAdmin]);
+
+  useEffect(() => {
+    loadGroupEvents(selectedGroupId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGroupId]);
 
   async function handleCreateGroup(event) {
     event.preventDefault();
@@ -234,6 +276,9 @@ export function GroupWorkspaceProvider({ children }) {
         setMembers([]);
         setPendingRequests([]);
         setAvailabilityRows([]);
+        setGroupEvents([]);
+        setGroupEventConflicts([]);
+        setGroupEventLocationConflicts([]);
       }
       await loadGroups();
     } catch (error) {
@@ -328,6 +373,63 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
+  async function handleCreateGroupEvent(event) {
+    event.preventDefault();
+    if (!selectedGroupId) {
+      setMessage('Select a group first.');
+      return;
+    }
+
+    if (!groupEventForm.title.trim() || !groupEventForm.date || !groupEventForm.location.trim()) {
+      setGroupEventConflicts([]);
+      setGroupEventLocationConflicts([]);
+      setMessage('Group event requires title, date, location, start time, and end time.');
+      return;
+    }
+
+    try {
+      await apiPost(`/api/groups/${selectedGroupId}/events/create`, studentId, {
+        title: groupEventForm.title.trim(),
+        date: groupEventForm.date,
+        start_time: groupEventForm.startTime,
+        end_time: groupEventForm.endTime,
+        location: groupEventForm.location.trim(),
+      });
+      setGroupEventForm({
+        title: '',
+        date: '',
+        startTime: '12:00',
+        endTime: '13:00',
+        location: '',
+      });
+      setGroupEventConflicts([]);
+      setGroupEventLocationConflicts([]);
+      setMessage('Group event created and invitations were sent to group members.');
+      await loadGroupEvents(selectedGroupId);
+    } catch (error) {
+      setMessage(error.message);
+      setGroupEventConflicts(error.body?.member_conflicts || []);
+      setGroupEventLocationConflicts(error.body?.location_conflicts || []);
+    }
+  }
+
+  async function handleRespondToGroupEvent(eventId, responseStatus) {
+    if (!selectedGroupId) {
+      setMessage('Select a group first.');
+      return;
+    }
+
+    try {
+      await apiPost(`/api/groups/${selectedGroupId}/events/${eventId}/respond`, studentId, {
+        response_status: responseStatus,
+      });
+      setMessage(`Invitation ${responseStatus}.`);
+      await loadGroupEvents(selectedGroupId);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
   const value = {
     DAY_OPTIONS,
     SORT_OPTIONS,
@@ -342,14 +444,19 @@ export function GroupWorkspaceProvider({ children }) {
     members,
     pendingRequests,
     availabilityRows,
+    groupEvents,
+    groupEventConflicts,
+    groupEventLocationConflicts,
     message,
     createForm,
     filters,
     availabilityForm,
+    groupEventForm,
     isSelectedGroupAdmin,
     updateCreateForm,
     updateFilter,
     updateAvailabilityForm,
+    updateGroupEventForm,
     handleCreateGroup,
     handleJoin,
     handleLeave,
@@ -358,6 +465,8 @@ export function GroupWorkspaceProvider({ children }) {
     handlePromoteMember,
     handleDemoteSelf,
     handleLoadAvailability,
+    handleCreateGroupEvent,
+    handleRespondToGroupEvent,
     adminCount,
   };
 
