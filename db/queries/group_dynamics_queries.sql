@@ -7,8 +7,8 @@
 -- =========================================================
 
 -- name: create_group
-INSERT INTO "group" (group_id, name, category, description, creator_id)
-VALUES (%(group_id)s, %(name)s, %(category)s, %(description)s, %(creator_id)s);
+INSERT INTO "group" (group_id, name, category, description)
+VALUES (%(group_id)s, %(name)s, %(category)s, %(description)s);
 
 -- name: add_group_member
 INSERT INTO group_member (student_id, group_id, joined_at)

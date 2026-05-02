@@ -95,7 +95,15 @@ def create_group(request):
                     'name': name,
                     'category': category,
                     'description': description,
-                    'creator_id': student_id,
+                })
+                cursor.execute(QUERIES['add_group_member'], {
+                    'group_id': group_id,
+                    'student_id': student_id,
+                })
+                cursor.execute(QUERIES['add_admin_member'], {
+                    'group_id': group_id,
+                    'student_id': student_id,
+                    'admin_notes': 'Group creator assigned as initial admin.',
                 })
     except Exception as exc:
         return JsonResponse({'error': f'Failed to create group: {exc}'}, status=500)

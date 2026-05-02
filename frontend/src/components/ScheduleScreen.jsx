@@ -62,7 +62,7 @@ function normalizeFeedbackType(type) {
 
 export function ScheduleScreen() {
   const navigate = useNavigate();
-  const [studentId] = useState(() => localStorage.getItem('student_id') || '');
+  const [studentId] = useState(() => sessionStorage.getItem('student_id') || '');
   const [filters, setFilters] = useState({
     query: '',
     dept: '',

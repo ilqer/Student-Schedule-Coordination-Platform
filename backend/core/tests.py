@@ -265,6 +265,60 @@ class GroupDynamicsApiTests(TestCase):
         self.assertEqual(second_slot['conflicts_count'], 0)
         self.assertEqual(second_slot['available_count'], 2)
 
+    def test_group_report_requires_admin_and_returns_stats_for_admin(self):
+        group_id = self._create_group()
+        self._add_member(group_id, '22000001', is_admin=False)
+
+        non_admin_response = self.client.get(
+            '/api/groups/report',
+            {'group_id': group_id},
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(non_admin_response.status_code, 403)
+
+        admin_response = self.client.get(
+            '/api/groups/report',
+            {'group_id': group_id},
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(admin_response.status_code, 200)
+        body = admin_response.json()
+        self.assertTrue(body['is_global_admin'])
+        self.assertIsNotNone(body['global_stats'])
+        self.assertIsNotNone(body['local_stats'])
+        self.assertEqual(body['local_stats']['basic_info']['name'], 'Team Alpha')
+        self.assertTrue(body['local_stats']['is_admin'])
+
+    def test_chat_fetch_messages_requires_membership_and_returns_messages(self):
+        group_id = self._create_group()
+        self._add_member(group_id, '22000001', is_admin=False)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO message (message_id, content, timestamp, student_id, group_id, is_edited)
+                VALUES (%s, %s, CURRENT_TIMESTAMP, %s, %s, FALSE)
+                ''',
+                ['msg-1', 'Hello team', '22000000', group_id],
+            )
+
+        forbidden_response = self.client.get(
+            f'/api/chat/{group_id}/messages',
+            {'student_id': '22000002'},
+        )
+        self.assertEqual(forbidden_response.status_code, 403)
+
+        ok_response = self.client.get(
+            f'/api/chat/{group_id}/messages',
+            {'student_id': '22000001'},
+        )
+        self.assertEqual(ok_response.status_code, 200)
+        body = ok_response.json()
+        self.assertEqual(len(body['messages']), 1)
+        self.assertEqual(body['messages'][0]['text'], 'Hello team')
+        self.assertEqual(body['messages'][0]['senderId'], '22000000')
+        self.assertFalse(body['messages'][0]['isOwn'])
+
     def test_register_and_login_success(self):
         register_response = self.client.post(
             '/api/auth/register',
