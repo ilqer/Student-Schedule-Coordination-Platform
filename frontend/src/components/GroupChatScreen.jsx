@@ -212,11 +212,27 @@ export function GroupChatScreen() {
           });
         });
       } else if (data.action === 'message_edited') {
-        setMessages((prev) => prev.map(msg =>
-          msg.id === data.message_id ? { ...msg, text: data.content, isEdited: true } : msg
-        ));
+        if (data.group_id === groupId || !data.group_id) {
+          setMessages((prev) => prev.map(msg =>
+            msg.id === data.message_id ? { ...msg, text: data.content, isEdited: true } : msg
+          ));
+        }
+
+        // Update sidebar if it's the last message
+        setUserGroups((prev) => prev.map((g) => {
+          if (g.id === (data.group_id || groupId)) {
+             return { ...g, lastMessage: data.content };
+          }
+          return g;
+        }));
       } else if (data.action === 'message_deleted') {
-        setMessages((prev) => prev.filter(msg => msg.id !== data.message_id));
+        if (data.group_id === groupId || !data.group_id) {
+          setMessages((prev) => prev.filter(msg => msg.id !== data.message_id));
+        }
+        
+        // When a message is deleted, we need to know what the NEW "last message" is.
+        // The most reliable way is to just refresh the sidebar group list from the server.
+        fetchUserGroups();
       }
     };
 
