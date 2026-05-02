@@ -86,6 +86,40 @@ class GroupDynamicsApiTests(TestCase):
                     [student_id, group_id, 'promoted'],
                 )
 
+    def _insert_personal_event(self, event_id, student_id, title, event_date, start_time, end_time, note=''):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO event (event_id, title, date, start_time, end_time, recurrence_rule)
+                VALUES (%s, %s, %s, %s, %s, NULL)
+                ''',
+                [event_id, title, event_date, start_time, end_time],
+            )
+            cursor.execute(
+                '''
+                INSERT INTO personal_event (event_id, note, student_id)
+                VALUES (%s, %s, %s)
+                ''',
+                [event_id, note, student_id],
+            )
+
+    def _create_group_event(self, group_id, organizer='22000000', title='Team Study Session', event_date='2026-05-10', start_time='14:00', end_time='15:00', location='Library Room B'):
+        response = self.client.post(
+            f'/api/groups/{group_id}/events/create',
+            data=json.dumps(
+                {
+                    'title': title,
+                    'date': event_date,
+                    'start_time': start_time,
+                    'end_time': end_time,
+                    'location': location,
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID=organizer,
+        )
+        return response
+
     def test_create_group_assigns_creator_as_admin(self):
         group_id = self._create_group()
 
@@ -318,6 +352,124 @@ class GroupDynamicsApiTests(TestCase):
         self.assertEqual(body['messages'][0]['text'], 'Hello team')
         self.assertEqual(body['messages'][0]['senderId'], '22000000')
         self.assertFalse(body['messages'][0]['isOwn'])
+
+    def test_non_member_cannot_create_group_event(self):
+        group_id = self._create_group()
+
+        response = self._create_group_event(group_id, organizer='22000001')
+        self.assertEqual(response.status_code, 403)
+
+    def test_member_can_create_group_event(self):
+        group_id = self._create_group()
+        self._add_member(group_id, '22000001', is_admin=False)
+
+        response = self._create_group_event(group_id, organizer='22000001')
+        self.assertEqual(response.status_code, 201)
+        event_id = response.json()['event_id']
+
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1 FROM group_event WHERE event_id = %s AND organizer_student_id = %s AND organizer_group_id = %s', [event_id, '22000001', group_id])
+            self.assertIsNotNone(cursor.fetchone())
+            cursor.execute('SELECT COUNT(*) FROM invited_to WHERE event_id = %s AND group_id = %s', [event_id, group_id])
+            self.assertEqual(cursor.fetchone()[0], 2)
+
+    def test_group_event_invalid_time_interval_is_rejected(self):
+        group_id = self._create_group()
+
+        response = self.client.post(
+            f'/api/groups/{group_id}/events/create',
+            data=json.dumps(
+                {
+                    'title': 'Bad Interval',
+                    'date': '2026-05-10',
+                    'start_time': '15:00',
+                    'end_time': '15:00',
+                    'location': 'Room 101',
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000000',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_group_event_conflicting_event_is_rejected(self):
+        group_id = self._create_group()
+        self._insert_personal_event('evt-organizer', '22000000', 'Advisor Meeting', '2026-05-10', '14:00', '15:00')
+
+        response = self._create_group_event(group_id, organizer='22000000')
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertIn('conflicts', body)
+        self.assertGreaterEqual(len(body['conflicts']), 1)
+
+    def test_group_event_conflicting_location_is_rejected(self):
+        group_id = self._create_group()
+        self._seed_course_section('CS 353', '001', 'Sat', '14:00', '15:00')
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                UPDATE schedule_slot
+                SET room = 'Library Room B'
+                WHERE course_code = 'CS 353' AND section_id = '001' AND slot_id = 1
+                '''
+            )
+
+        response = self._create_group_event(group_id, event_date='2026-05-09', start_time='14:30', end_time='15:30', location='Library Room B')
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertIn('location_conflicts', body)
+        self.assertGreaterEqual(len(body['location_conflicts']), 1)
+
+    def test_invited_members_can_accept_and_reject_group_event(self):
+        group_id = self._create_group()
+        self._add_member(group_id, '22000001', is_admin=False)
+        response = self._create_group_event(group_id)
+        self.assertEqual(response.status_code, 201)
+        event_id = response.json()['event_id']
+
+        accept_response = self.client.post(
+            f'/api/groups/{group_id}/events/{event_id}/respond',
+            data=json.dumps({'response_status': 'accepted'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(accept_response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT response_status FROM invited_to WHERE student_id = %s AND group_id = %s AND event_id = %s', ['22000001', group_id, event_id])
+            self.assertEqual(cursor.fetchone()[0], 'accepted')
+
+        reject_response = self.client.post(
+            f'/api/groups/{group_id}/events/{event_id}/respond',
+            data=json.dumps({'response_status': 'rejected'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(reject_response.status_code, 200)
+
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT response_status FROM invited_to WHERE student_id = %s AND group_id = %s AND event_id = %s', ['22000001', group_id, event_id])
+            self.assertEqual(cursor.fetchone()[0], 'rejected')
+
+    def test_conflicting_invitation_accept_is_rejected(self):
+        group_id = self._create_group()
+        self._add_member(group_id, '22000001', is_admin=False)
+        response = self._create_group_event(group_id, event_date='2026-05-11', start_time='16:00', end_time='17:00')
+        self.assertEqual(response.status_code, 201)
+        event_id = response.json()['event_id']
+
+        self._insert_personal_event('evt-conflict', '22000001', 'Conflict Meeting', '2026-05-11', '16:30', '17:30')
+
+        accept_response = self.client.post(
+            f'/api/groups/{group_id}/events/{event_id}/respond',
+            data=json.dumps({'response_status': 'accepted'}),
+            content_type='application/json',
+            HTTP_X_STUDENT_ID='22000001',
+        )
+        self.assertEqual(accept_response.status_code, 409)
+        body = accept_response.json()
+        self.assertIn('conflicts', body)
+        self.assertGreaterEqual(len(body['conflicts']), 1)
 
     def test_register_and_login_success(self):
         register_response = self.client.post(

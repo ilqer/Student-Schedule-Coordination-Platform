@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from django.db import connection, transaction
@@ -14,6 +15,130 @@ QUERY_FILE = Path('/workspace_db/queries/group_dynamics_queries.sql')
 QUERIES = load_named_queries(QUERY_FILE)
 VALID_DAYS = {'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'}
 VALID_SORTS = {'name_asc', 'name_desc', 'member_count_desc', 'recent_activity_desc'}
+
+ONE_TIME_SCHEDULE_CONFLICTS_SQL = '''
+WITH candidate AS (
+    SELECT
+        %s::date AS event_date,
+        TRIM(TO_CHAR(%s::date, 'Dy')) AS event_day,
+        %s::time AS start_time,
+        %s::time AS end_time
+),
+course_conflicts AS (
+    SELECT
+        'course' AS conflict_type,
+        t.course_code || '-' || t.section_id AS conflicting_id,
+        c.event_day AS day,
+        ss.start_time,
+        ss.end_time
+    FROM candidate c
+    JOIN takes t
+      ON t.student_id = %s
+    JOIN schedule_slot ss
+      ON ss.course_code = t.course_code
+     AND ss.section_id = t.section_id
+     AND ss.day = c.event_day
+     AND c.start_time < ss.end_time
+     AND c.end_time > ss.start_time
+),
+one_time_event_conflicts AS (
+    SELECT
+        'one_time_event' AS conflict_type,
+        e.event_id AS conflicting_id,
+        TRIM(TO_CHAR(e.date, 'Dy')) AS day,
+        e.start_time,
+        e.end_time
+    FROM candidate c
+    JOIN personal_event pe
+      ON pe.student_id = %s
+    JOIN event e
+      ON e.event_id = pe.event_id
+     AND e.recurrence_rule IS NULL
+     AND e.date = c.event_date
+     AND c.start_time < e.end_time
+     AND c.end_time > e.start_time
+),
+periodic_event_conflicts AS (
+    SELECT
+        'periodic_event' AS conflict_type,
+        e.event_id AS conflicting_id,
+        c.event_day AS day,
+        e.start_time,
+        e.end_time
+    FROM candidate c
+    JOIN personal_event pe
+      ON pe.student_id = %s
+    JOIN event e
+      ON e.event_id = pe.event_id
+     AND e.recurrence_rule LIKE 'FREQ=WEEKLY%%'
+     AND c.start_time < e.end_time
+     AND c.end_time > e.start_time
+    JOIN LATERAL regexp_match(e.recurrence_rule, 'BYDAY=([A-Z,]+)') matched_days ON TRUE
+    WHERE CASE c.event_day
+              WHEN 'Mon' THEN 'MO'
+              WHEN 'Tue' THEN 'TU'
+              WHEN 'Wed' THEN 'WE'
+              WHEN 'Thu' THEN 'TH'
+              WHEN 'Fri' THEN 'FR'
+              WHEN 'Sat' THEN 'SA'
+              WHEN 'Sun' THEN 'SU'
+          END = ANY (string_to_array(matched_days[1], ','))
+)
+SELECT *
+FROM course_conflicts
+UNION ALL
+SELECT *
+FROM one_time_event_conflicts
+UNION ALL
+SELECT *
+FROM periodic_event_conflicts;
+'''
+
+LOCATION_CONFLICTS_SQL = '''
+WITH candidate AS (
+    SELECT
+        %s::date AS event_date,
+        TRIM(TO_CHAR(%s::date, 'Dy')) AS event_day,
+        %s::time AS start_time,
+        %s::time AS end_time,
+        %s::text AS location
+),
+course_room_conflicts AS (
+    SELECT
+        'course_room' AS conflict_type,
+        ss.course_code || '-' || ss.section_id AS conflicting_id,
+        c.event_day AS day,
+        ss.start_time,
+        ss.end_time
+    FROM candidate c
+    JOIN schedule_slot ss
+      ON ss.room = c.location
+     AND ss.day = c.event_day
+     AND c.start_time < ss.end_time
+     AND c.end_time > ss.start_time
+),
+group_event_location_conflicts AS (
+    SELECT
+        'group_event_location' AS conflict_type,
+        ge.event_id AS conflicting_id,
+        TRIM(TO_CHAR(e.date, 'Dy')) AS day,
+        e.start_time,
+        e.end_time
+    FROM candidate c
+    JOIN group_event ge
+      ON ge.location = c.location
+    JOIN event e
+      ON e.event_id = ge.event_id
+     AND e.date = c.event_date
+     AND c.start_time < e.end_time
+     AND c.end_time > e.start_time
+)
+SELECT *
+FROM course_room_conflicts
+UNION ALL
+SELECT *
+FROM group_event_location_conflicts;
+'''
 
 
 def _json_body(request):
@@ -52,6 +177,63 @@ def _student_exists(cursor, student_id):
 
 def _group_exists(cursor, group_id):
     return _fetch_one(cursor, 'group_exists', {'group_id': group_id}) is not None
+
+
+def _parse_date(value):
+    if value is None:
+        return None
+    try:
+        return datetime.strptime(str(value), '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def _parse_time(value):
+    if value is None:
+        return None
+    try:
+        return datetime.strptime(str(value), '%H:%M').time()
+    except ValueError:
+        return None
+
+
+def _time_str(value):
+    return value.strftime('%H:%M') if value else None
+
+
+def _serialize_conflicts(rows):
+    conflicts = []
+    for row in rows:
+        conflict_type, conflicting_id, day, start_time, end_time = row
+        conflicts.append({
+            'type': conflict_type,
+            'conflicting_id': conflicting_id,
+            'day': day,
+            'start_time': _time_str(start_time),
+            'end_time': _time_str(end_time),
+        })
+    return conflicts
+
+
+def _check_student_one_time_conflicts(cursor, student_id, event_date, start_time, end_time):
+    cursor.execute(
+        ONE_TIME_SCHEDULE_CONFLICTS_SQL,
+        [event_date, event_date, start_time, end_time, student_id, student_id, student_id],
+    )
+    return _serialize_conflicts(cursor.fetchall())
+
+
+def _check_location_conflicts(cursor, event_date, start_time, end_time, location):
+    cursor.execute(
+        LOCATION_CONFLICTS_SQL,
+        [event_date, event_date, start_time, end_time, location],
+    )
+    return _serialize_conflicts(cursor.fetchall())
+
+
+def _group_member_rows(cursor, group_id):
+    cursor.execute(QUERIES['list_group_members'], {'group_id': group_id})
+    return cursor.fetchall()
 
 
 def _run_index_recommendations():
@@ -113,6 +295,233 @@ def create_group(request):
         'status': 'created',
         'creator_student_id': student_id,
     }, status=201)
+
+
+@require_http_methods(['GET'])
+def list_group_events(request, group_id):
+    student_id = _student_id(request)
+    if not student_id:
+        return JsonResponse({'error': 'Missing student_id (X-Student-Id header or query param).'}, status=400)
+
+    with connection.cursor() as cursor:
+        if not _student_exists(cursor, student_id):
+            return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
+        if not _group_exists(cursor, group_id):
+            return JsonResponse({'error': 'Group not found.'}, status=404)
+        if _fetch_one(cursor, 'is_group_member', {'group_id': group_id, 'student_id': student_id}) is None:
+            return JsonResponse({'error': 'Only group members can view group events.'}, status=403)
+
+        cursor.execute(QUERIES['list_group_events'], {'group_id': group_id, 'student_id': student_id})
+        rows = cursor.fetchall()
+
+    events = []
+    for row in rows:
+        events.append({
+            'event_id': row[0],
+            'title': row[1],
+            'date': row[2].isoformat() if row[2] else None,
+            'start_time': _time_str(row[3]),
+            'end_time': _time_str(row[4]),
+            'location': row[5] or '',
+            'approval_status': row[6] or '',
+            'organizer_student_id': row[7],
+            'organizer_name': row[8],
+            'my_response_status': row[9],
+            'accepted_count': row[10],
+            'rejected_count': row[11],
+            'pending_count': row[12],
+        })
+
+    return JsonResponse({'events': events}, status=200)
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def create_group_event(request, group_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    student_id = _student_id(request, payload)
+    title = str(payload.get('title', '')).strip()
+    location = str(payload.get('location', '')).strip()
+    raw_date = payload.get('date')
+    raw_start_time = payload.get('start_time', payload.get('startTime'))
+    raw_end_time = payload.get('end_time', payload.get('endTime'))
+
+    if not student_id:
+        return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
+    if not title or not location or not raw_date or not raw_start_time or not raw_end_time:
+        return JsonResponse({'error': 'title, date, start_time, end_time, and location are required.'}, status=400)
+
+    event_date = _parse_date(raw_date)
+    start_time = _parse_time(raw_start_time)
+    end_time = _parse_time(raw_end_time)
+    if event_date is None:
+        return JsonResponse({'error': 'date must use YYYY-MM-DD format.'}, status=400)
+    if start_time is None or end_time is None:
+        return JsonResponse({'error': 'start_time and end_time must use HH:MM format.'}, status=400)
+    if end_time <= start_time:
+        return JsonResponse({'error': 'end_time must be later than start_time.'}, status=400)
+
+    event_id = str(uuid.uuid4())
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, student_id):
+                return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            if _fetch_one(cursor, 'is_group_member', {'group_id': group_id, 'student_id': student_id}) is None:
+                return JsonResponse({'error': 'Only group members can organize group events.'}, status=403)
+
+            member_rows = _group_member_rows(cursor, group_id)
+            member_conflicts = []
+            organizer_conflicts = []
+            for member_row in member_rows:
+                member_id = member_row[0]
+                member_name = member_row[1]
+                conflicts = _check_student_one_time_conflicts(cursor, member_id, event_date, start_time, end_time)
+                if conflicts:
+                    member_conflicts.append({
+                        'student_id': member_id,
+                        'name': member_name,
+                        'conflicts': conflicts,
+                    })
+                    if member_id == student_id:
+                        organizer_conflicts = conflicts
+
+            if organizer_conflicts:
+                return JsonResponse(
+                    {
+                        'error': 'Group event conflicts with the organizer schedule.',
+                        'conflicts': organizer_conflicts,
+                        'member_conflicts': member_conflicts,
+                    },
+                    status=409,
+                )
+
+            if member_conflicts:
+                return JsonResponse(
+                    {
+                        'error': 'Group event conflicts with one or more group members.',
+                        'member_conflicts': member_conflicts,
+                    },
+                    status=409,
+                )
+
+            location_conflicts = _check_location_conflicts(cursor, event_date, start_time, end_time, location)
+            if location_conflicts:
+                return JsonResponse(
+                    {
+                        'error': 'Selected location conflicts with another course or event.',
+                        'location_conflicts': location_conflicts,
+                    },
+                    status=409,
+                )
+
+            cursor.execute(
+                QUERIES['create_group_event'],
+                {
+                    'event_id': event_id,
+                    'title': title,
+                    'date': event_date,
+                    'start_time': start_time,
+                    'end_time': end_time,
+                },
+            )
+            cursor.execute(
+                QUERIES['create_group_event_record'],
+                {
+                    'event_id': event_id,
+                    'location': location,
+                    'approval_status': 'pending',
+                    'organizer_student_id': student_id,
+                    'organizer_group_id': group_id,
+                },
+            )
+            cursor.execute(
+                QUERIES['invite_group_members_to_event'],
+                {
+                    'event_id': event_id,
+                    'group_id': group_id,
+                    'response_status': 'pending',
+                },
+            )
+
+    return JsonResponse(
+        {
+            'status': 'created',
+            'event_id': event_id,
+            'group_id': group_id,
+            'member_conflicts': [],
+        },
+        status=201,
+    )
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def respond_to_group_event(request, group_id, event_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    student_id = _student_id(request, payload)
+    response_status = str(payload.get('response_status', payload.get('status', ''))).strip().lower()
+    if not student_id:
+        return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
+    if response_status not in {'accepted', 'rejected'}:
+        return JsonResponse({'error': 'response_status must be accepted or rejected.'}, status=400)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, student_id):
+                return JsonResponse({'error': 'Student not found for provided student_id.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            if _fetch_one(cursor, 'is_group_member', {'group_id': group_id, 'student_id': student_id}) is None:
+                return JsonResponse({'error': 'Only group members can respond to group events.'}, status=403)
+            if _fetch_one(cursor, 'group_event_exists', {'group_id': group_id, 'event_id': event_id}) is None:
+                return JsonResponse({'error': 'Group event not found.'}, status=404)
+            if _fetch_one(cursor, 'event_invitation_exists', {'group_id': group_id, 'event_id': event_id, 'student_id': student_id}) is None:
+                return JsonResponse({'error': 'Invitation not found for this user.'}, status=404)
+
+            if response_status == 'accepted':
+                cursor.execute(QUERIES['group_event_details'], {'group_id': group_id, 'event_id': event_id})
+                row = cursor.fetchone()
+                if row is None:
+                    return JsonResponse({'error': 'Group event details not found.'}, status=404)
+                _, event_date, start_time, end_time, _, _ = row
+                conflicts = _check_student_one_time_conflicts(cursor, student_id, event_date, start_time, end_time)
+                if conflicts:
+                    return JsonResponse(
+                        {
+                            'error': 'Cannot accept invitation because the event conflicts with your schedule.',
+                            'conflicts': conflicts,
+                        },
+                        status=409,
+                    )
+
+            cursor.execute(
+                QUERIES['update_event_invitation_response'],
+                {
+                    'group_id': group_id,
+                    'event_id': event_id,
+                    'student_id': student_id,
+                    'response_status': response_status,
+                },
+            )
+
+    return JsonResponse(
+        {
+            'status': response_status,
+            'event_id': event_id,
+            'group_id': group_id,
+            'student_id': student_id,
+        },
+        status=200,
+    )
 
 
 @require_http_methods(['GET'])
