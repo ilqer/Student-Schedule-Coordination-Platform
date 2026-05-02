@@ -37,6 +37,8 @@ export function GroupChat({
   userGroups = [],
   onGroupClick,
   activeGroupId,
+  notice,
+  connectionStatus = 'connecting',
 }) {
   const [inputValue, setInputValue] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -231,6 +233,37 @@ export function GroupChat({
                       ? 'bg-[#0D6EFD] dark:bg-[#3B82F6] text-white'
                       : 'bg-[#F1F3F5] text-[#212529] dark:bg-[#2C2C2C] dark:text-[#E0E0E0]'
                   }`}
+      {notice?.message ? (
+        <div
+          className={`mx-6 mt-4 rounded-2xl px-4 py-3 text-sm ${
+            notice.type === 'success'
+              ? 'border border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534]/40 dark:bg-[#052E16] dark:text-[#BBF7D0]'
+              : 'border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3F1111] dark:text-[#FECACA]'
+          }`}
+        >
+          {notice.message}
+        </div>
+      ) : null}
+
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-6 py-4 space-y-4"
+      >
+        {hasMore && (
+          <div className="text-center py-2">
+            <span className="text-xs text-gray-400">Scroll up to load older messages</span>
+          </div>
+        )}
+        {messages.map((message) => (
+          <div key={message.id} id={`msg-${message.id}`} className={`flex ${message.isOwn ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[70%] ${message.isOwn ? 'items-end' : 'items-start'} flex flex-col group`}>
+              {!message.isOwn && (
+                <span
+                  className="text-sm mb-1 px-3"
+                  style={{
+                    color: SENDER_COLORS_LIGHT[getSenderColorIndex(message.senderId)],
+                  }}
                 >
                   {editingId === message.id ? (
                     <div className="flex flex-col gap-2 min-w-[200px]">
@@ -306,6 +339,25 @@ export function GroupChat({
               <Send size={20} />
             </button>
           </div>
+      <div className="px-6 py-4 bg-white dark:bg-[#1E1E1E] border-t border-[#E5E7EB] dark:border-[#333333]">
+        <div className="flex items-center gap-3">
+          <TextInput
+            type="text"
+            value={inputValue}
+            onChange={(event) => setInputValue(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message..."
+            className="flex-1 py-3 bg-[#F8F9FA] border-[#E5E7EB] dark:bg-[#2C2C2C] dark:border-[#333333]"
+            disabled={connectionStatus !== 'connected'}
+          />
+          <button
+            onClick={handleSend}
+            className="p-3 rounded-lg bg-[#0D6EFD] dark:bg-[#3B82F6] text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!inputValue.trim() || connectionStatus !== 'connected'}
+            aria-label="Send message"
+          >
+            <Send size={20} />
+          </button>
         </div>
       </div>
     </div>

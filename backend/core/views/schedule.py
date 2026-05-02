@@ -35,7 +35,6 @@ SELECT
         FROM takes t
         WHERE t.student_id = %s
           AND t.course_code = c.course_code
-          AND t.section_id = s.section_id
     ) AS is_enrolled,
     STRING_AGG(
         ss.day || ' ' ||

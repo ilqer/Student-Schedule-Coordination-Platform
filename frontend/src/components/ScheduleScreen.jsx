@@ -62,7 +62,7 @@ function normalizeFeedbackType(type) {
 
 export function ScheduleScreen() {
   const navigate = useNavigate();
-  const [studentId] = useState(() => localStorage.getItem('student_id') || '');
+  const [studentId] = useState(() => sessionStorage.getItem('student_id') || '');
   const [filters, setFilters] = useState({
     query: '',
     dept: '',
@@ -80,9 +80,11 @@ export function ScheduleScreen() {
   const [eventActionId, setEventActionId] = useState('');
   const [isEventSubmitting, setIsEventSubmitting] = useState(false);
   const [eventForm, setEventForm] = useState(eventFormDefaults);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
 
-  const enrolledCourseKeys = useMemo(
-    () => new Set(enrolledCourses.map((course) => courseKey(course.course_code, course.section_id))),
+  const enrolledCourseCodes = useMemo(
+    () => new Set(enrolledCourses.map((course) => course.course_code)),
     [enrolledCourses],
   );
 
@@ -97,6 +99,7 @@ export function ScheduleScreen() {
 
   const updateFilter = useCallback((field, value) => {
     setFilters((current) => ({ ...current, [field]: value }));
+    setCurrentPage(1);
   }, []);
 
   const updateEventForm = useCallback((field, value) => {
@@ -408,9 +411,9 @@ export function ScheduleScreen() {
               </div>
             ) : (
               <div className="space-y-3">
-                {courseResults.map((course) => {
+                {courseResults.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((course) => {
                   const key = courseKey(course.course_code, course.section_id);
-                  const isEnrolled = enrolledCourseKeys.has(key) || course.is_enrolled;
+                  const isEnrolled = enrolledCourseCodes.has(course.course_code) || course.is_enrolled;
                   const isMutating = courseActionKey === key;
 
                   return (
@@ -445,6 +448,29 @@ export function ScheduleScreen() {
                     </article>
                   );
                 })}
+                {Math.ceil(courseResults.length / itemsPerPage) > 1 && (
+                  <div className="mt-4 flex items-center justify-between border-t border-[#CED4DA]/60 pt-4 dark:border-[#333333]">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="rounded-lg border border-[#CED4DA] px-3 py-1.5 text-sm font-medium text-[#212529] transition-colors hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-sm text-[#6C757D] dark:text-[#A0A0A0]">
+                      Page {currentPage} of {Math.ceil(courseResults.length / itemsPerPage)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.min(Math.ceil(courseResults.length / itemsPerPage), p + 1))}
+                      disabled={currentPage === Math.ceil(courseResults.length / itemsPerPage)}
+                      className="rounded-lg border border-[#CED4DA] px-3 py-1.5 text-sm font-medium text-[#212529] transition-colors hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
