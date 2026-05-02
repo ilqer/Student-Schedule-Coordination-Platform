@@ -90,17 +90,13 @@ export function GroupChatScreen() {
   }
 
   async function fetchUserGroups() {
-    try {
-      const res = await fetch(`/api/chat/user-groups?student_id=${studentId}`);
-      if (res.ok) {
-        const { groups } = await res.json();
-        setUserGroups(groups);
-        return groups;
-      }
-    } catch (err) {
-      console.error('Failed to fetch user groups', err);
+    const res = await fetch(`/api/chat/user-groups?student_id=${studentId}`);
+    const body = await parseJson(res);
+    if (!res.ok) {
+      throw new Error(body.error || 'Failed to fetch your groups.');
     }
-    return [];
+    setUserGroups(body.groups || []);
+    return body.groups || [];
   }
 
   useEffect(() => {
@@ -112,11 +108,6 @@ export function GroupChatScreen() {
 
       try {
         const groups = await fetchUserGroups();
-        const groupsRes = await fetch(`/api/groups?student_id=${studentId}`);
-        const groupsBody = await parseJson(groupsRes);
-        if (!groupsRes.ok) throw new Error(groupsBody.error || 'Failed to fetch groups.');
-
-        const { groups } = groupsBody;
 
         let joinedGroup = null;
         if (groupId) {
@@ -138,6 +129,7 @@ export function GroupChatScreen() {
       }
     }
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentId]);
 
   useEffect(() => {
@@ -159,6 +151,7 @@ export function GroupChatScreen() {
         setMemberCount(g.memberCount);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId]);
 
   useEffect(() => {
@@ -167,15 +160,20 @@ export function GroupChatScreen() {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const wsUrl = `${wsProtocol}://${window.location.hostname}:8000/ws/chat/${groupId}/?student_id=${studentId}`;
     const ws = new WebSocket(wsUrl);
+    
+    let isCurrent = true;
+
     setConnectionStatus('connecting');
     setChatNotice({ type: '', message: '' });
 
     ws.onopen = () => {
+      if (!isCurrent) return;
       setConnectionStatus('connected');
       setChatNotice({ type: 'success', message: 'Chat connected.' });
     };
 
     ws.onmessage = (event) => {
+      if (!isCurrent) return;
       const data = JSON.parse(event.data);
       if (data.action === 'new_message') {
         setChatNotice({ type: '', message: '' });
@@ -223,11 +221,13 @@ export function GroupChatScreen() {
     };
 
     ws.onerror = () => {
+      if (!isCurrent) return;
       setConnectionStatus('disconnected');
       setChatNotice({ type: 'error', message: 'Chat connection failed. Message actions are temporarily unavailable.' });
     };
 
     ws.onclose = () => {
+      if (!isCurrent) return;
       setConnectionStatus('disconnected');
       setWsClient(null);
       setChatNotice((current) =>
@@ -240,6 +240,7 @@ export function GroupChatScreen() {
     setWsClient(ws);
 
     return () => {
+      isCurrent = false;
       ws.close();
     };
   }, [groupId, studentId]);

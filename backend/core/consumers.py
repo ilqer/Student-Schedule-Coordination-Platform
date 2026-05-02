@@ -4,7 +4,7 @@ from urllib.parse import parse_qs
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.db import connection
-from datetime import datetime
+from django.utils import timezone
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         self.group_id = self.scope['url_route']['kwargs']['group_id']
@@ -34,53 +34,62 @@ class ChatConsumer(AsyncWebsocketConsumer):
             data = json.loads(text_data)
         except json.JSONDecodeError:
             return
-        action = data.get('action', 'send_message')
-        if action == 'send_message':
-            content = data.get('message')
-            if not content: return
-            msg_id, sender_name, timestamp, raw_ts = await self.save_message(self.student_id, self.group_id, content)
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    'type': 'chat_message',
-                    'message': content,
-                    'student_id': self.student_id,
-                    'sender_name': sender_name,
-                    'message_id': msg_id,
-                    'timestamp': timestamp,
-                    'rawTimestamp': raw_ts,
-                    'utcNow': datetime.utcnow().isoformat() + 'Z',
-                    'action': 'new_message'
-                }
-            )
-        elif action == 'edit_message':
-            msg_id = data.get('message_id')
-            new_content = data.get('content')
-            if msg_id and new_content:
-                updated = await self.edit_db_message(self.student_id, self.group_id, msg_id, new_content)
-                if updated:
-                    await self.channel_layer.group_send(
-                        self.room_group_name,
-                        {
-                            'type': 'chat_message',
-                            'action': 'message_edited',
-                            'message_id': msg_id,
-                            'content': new_content
-                        }
-                    )
-        elif action == 'delete_message':
-            msg_id = data.get('message_id')
-            if msg_id:
-                deleted = await self.delete_db_message(self.student_id, self.group_id, msg_id)
-                if deleted:
-                    await self.channel_layer.group_send(
-                        self.room_group_name,
-                        {
-                            'type': 'chat_message',
-                            'action': 'message_deleted',
-                            'message_id': msg_id
-                        }
-                    )
+        
+        try:
+            action = data.get('action', 'send_message')
+            if action == 'send_message':
+                content = data.get('message')
+                if not content: return
+                msg_id, sender_name, timestamp, raw_ts = await self.save_message(self.student_id, self.group_id, content)
+                await self.channel_layer.group_send(
+                    self.room_group_name,
+                    {
+                        'type': 'chat_message',
+                        'message': content,
+                        'student_id': self.student_id,
+                        'sender_name': sender_name,
+                        'message_id': msg_id,
+                        'timestamp': timestamp,
+                        'rawTimestamp': raw_ts,
+                        'utcNow': timezone.now().isoformat(),
+                        'action': 'new_message',
+                        'group_id': self.group_id
+                    }
+                )
+            elif action == 'edit_message':
+                msg_id = data.get('message_id')
+                new_content = data.get('content')
+                if msg_id and new_content:
+                    updated = await self.edit_db_message(self.student_id, self.group_id, msg_id, new_content)
+                    if updated:
+                        await self.channel_layer.group_send(
+                            self.room_group_name,
+                            {
+                                'type': 'chat_message',
+                                'action': 'message_edited',
+                                'message_id': msg_id,
+                                'content': new_content
+                            }
+                        )
+            elif action == 'delete_message':
+                msg_id = data.get('message_id')
+                if msg_id:
+                    deleted = await self.delete_db_message(self.student_id, self.group_id, msg_id)
+                    if deleted:
+                        await self.channel_layer.group_send(
+                            self.room_group_name,
+                            {
+                                'type': 'chat_message',
+                                'action': 'message_deleted',
+                                'message_id': msg_id
+                            }
+                        )
+        except Exception as e:
+            # Send error back to the user without closing the connection
+            await self.send(text_data=json.dumps({
+                'action': 'error',
+                'message': f'Server error: {str(e)}'
+            }))
 
     async def chat_message(self, event):
         await self.send(text_data=json.dumps(event))
@@ -108,7 +117,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
                 # Create message ID and Timestamp. Let Postgres handle TS or send from python.
                 msg_id = str(uuid.uuid4())
-                ts = datetime.now()
+                ts = timezone.now()
                 
                 cursor.execute(
                     '''
