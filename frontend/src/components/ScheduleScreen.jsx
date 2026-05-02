@@ -61,7 +61,6 @@ function normalizeFeedbackType(type) {
 }
 
 export function ScheduleScreen() {
-  const navigate = useNavigate();
   const [studentId] = useState(() => sessionStorage.getItem('student_id') || '');
   const [filters, setFilters] = useState({
     query: '',
@@ -295,34 +294,16 @@ export function ScheduleScreen() {
     }
   }
 
-  function handleGoBack() {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/dashboard');
-    }
-  }
-
   return (
-    <div className="min-h-screen px-4 py-20 md:px-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <div className="flex flex-col gap-4 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] md:flex-row md:items-end md:justify-between">
-          <div className="space-y-2">
-            <h1 className="text-3xl font-bold text-[#212529] dark:text-[#E0E0E0]">Manage Personal Schedule</h1>
-            <p className="max-w-2xl text-sm text-[#6C757D] dark:text-[#A0A0A0]">
-              Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleGoBack}
-            className="inline-flex w-fit items-center gap-2 rounded-lg border border-[#CED4DA] px-4 py-2 text-sm font-semibold text-[#212529] transition-colors hover:bg-[#F8F9FA] dark:border-[#333333] dark:text-[#E0E0E0] dark:hover:bg-[#2C2C2C]"
-          >
-            <ArrowLeft size={16} />
-            Go Back
-          </button>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] md:flex-row md:items-start md:justify-between">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold text-[#212529] dark:text-[#E0E0E0]">Personal Schedule</h1>
+          <p className="max-w-xl text-sm text-[#6C757D] dark:text-[#A0A0A0]">
+            Search for courses, add or remove them from your schedule, and manage custom events with overlap checks.
+          </p>
         </div>
+      </div>
 
         {feedback.message ? (
           <div
@@ -348,8 +329,8 @@ export function ScheduleScreen() {
           </div>
         ) : null}
 
-        <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-          <section className="space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
+        <div className="grid gap-6 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3">
+          <section className="flex flex-col space-y-5 rounded-3xl border border-[#CED4DA]/60 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
             <div className="flex items-center gap-3">
               <Search size={18} className="text-[#0D6EFD] dark:text-[#60A5FA]" />
               <div>
@@ -671,7 +652,6 @@ export function ScheduleScreen() {
             </div>
           </section>
         </div>
-      </div>
     </div>
   );
 }

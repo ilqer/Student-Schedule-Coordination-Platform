@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { CalendarClock, CalendarDays, LayoutDashboard, ListFilter, Menu, PlusCircle, UserCog, X, ChartSpline } from 'lucide-react';
-import { AppCard, CenteredPage, FormField, TextInput } from '../ui';
+import { AppCard, FormField, TextInput } from '../ui';
 import { useGroupWorkspace } from './context';
 
 const navItems = [
@@ -64,8 +64,8 @@ export function GroupSidebarLayout({ children }) {
   }
 
   return (
-    <CenteredPage className="items-start py-10">
-      <div className="w-full max-w-6xl space-y-6">
+    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#121212] py-10 px-6">
+      <div className="mx-auto max-w-[1600px] space-y-6 text-left">
         <AppCard className="max-w-none">
           <div className="flex flex-col lg:flex-row lg:items-end gap-4">
             <button
@@ -159,6 +159,6 @@ export function GroupSidebarLayout({ children }) {
           </div>
         </div>
       </div>
-    </CenteredPage>
+    </div>
   );
 }
