@@ -23,6 +23,7 @@ function apiGet(url, studentId) {
     if (!response.ok) {
       const error = new Error(body.error || 'Request failed.');
       error.body = body;
+      error.status = response.status;
       throw error;
     }
     return body;
@@ -42,6 +43,7 @@ function apiPost(url, studentId, payload) {
     if (!response.ok) {
       const error = new Error(body.error || 'Request failed.');
       error.body = body;
+      error.status = response.status;
       throw error;
     }
     return body;
@@ -61,6 +63,9 @@ export function GroupWorkspaceProvider({ children }) {
   const [groupEvents, setGroupEvents] = useState([]);
   const [groupEventConflicts, setGroupEventConflicts] = useState([]);
   const [groupEventLocationConflicts, setGroupEventLocationConflicts] = useState([]);
+  const [isOverridingCreate, setIsOverridingCreate] = useState(false);
+  const [overridingRespondEventId, setOverridingRespondEventId] = useState(null);
+  const [overridingRespondConflicts, setOverridingRespondConflicts] = useState([]);
   const [message, setMessage] = useState('');
 
   const [createForm, setCreateForm] = useState({
@@ -374,8 +379,8 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
-  async function handleCreateGroupEvent(event) {
-    event.preventDefault();
+  async function handleCreateGroupEvent(event, override = false) {
+    if (event) event.preventDefault();
     if (!selectedGroupId) {
       setMessage('Select a group first.');
       return;
@@ -395,6 +400,7 @@ export function GroupWorkspaceProvider({ children }) {
         start_time: groupEventForm.startTime,
         end_time: groupEventForm.endTime,
         location: groupEventForm.location.trim(),
+        override_conflict: override,
       });
       setGroupEventForm({
         title: '',
@@ -405,16 +411,20 @@ export function GroupWorkspaceProvider({ children }) {
       });
       setGroupEventConflicts([]);
       setGroupEventLocationConflicts([]);
+      setIsOverridingCreate(false);
       setMessage('Group event created and invitations were sent to group members.');
       await loadGroupEvents(selectedGroupId);
     } catch (error) {
       setMessage(error.message);
       setGroupEventConflicts(error.body?.member_conflicts || []);
       setGroupEventLocationConflicts(error.body?.location_conflicts || []);
+      if (error.status === 409) {
+        setIsOverridingCreate(true);
+      }
     }
   }
 
-  async function handleRespondToGroupEvent(eventId, responseStatus) {
+  async function handleRespondToGroupEvent(eventId, responseStatus, override = false) {
     if (!selectedGroupId) {
       setMessage('Select a group first.');
       return;
@@ -423,11 +433,18 @@ export function GroupWorkspaceProvider({ children }) {
     try {
       await apiPost(`/api/groups/${selectedGroupId}/events/${eventId}/respond`, studentId, {
         response_status: responseStatus,
+        override_conflict: override,
       });
       setMessage(`Invitation ${responseStatus}.`);
+      setOverridingRespondEventId(null);
+      setOverridingRespondConflicts([]);
       await loadGroupEvents(selectedGroupId);
     } catch (error) {
       setMessage(error.message);
+      if (error.status === 409) {
+        setOverridingRespondEventId(eventId);
+        setOverridingRespondConflicts(error.body?.conflicts || []);
+      }
     }
   }
 
@@ -448,6 +465,9 @@ export function GroupWorkspaceProvider({ children }) {
     groupEvents,
     groupEventConflicts,
     groupEventLocationConflicts,
+    isOverridingCreate,
+    overridingRespondEventId,
+    overridingRespondConflicts,
     message,
     createForm,
     filters,
