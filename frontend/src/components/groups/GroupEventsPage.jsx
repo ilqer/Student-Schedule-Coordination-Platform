@@ -19,6 +19,9 @@ export function GroupEventsPage() {
     groupEvents,
     groupEventConflicts,
     groupEventLocationConflicts,
+    isOverridingCreate,
+    overridingRespondEventId,
+    overridingRespondConflicts,
     handleRespondToGroupEvent,
   } = useGroupWorkspace();
 
@@ -76,8 +79,17 @@ export function GroupEventsPage() {
           </div>
 
           <div className="sm:col-span-2">
-            <PrimaryButton type="submit" disabled={!selectedGroupId}>
-              Create Group Event
+            <PrimaryButton
+              type="submit"
+              disabled={!selectedGroupId}
+              onClick={(e) => {
+                if (isOverridingCreate) {
+                  e.preventDefault();
+                  handleCreateGroupEvent(null, true);
+                }
+              }}
+            >
+              {isOverridingCreate ? 'Create Event Anyway' : 'Create Group Event'}
             </PrimaryButton>
           </div>
         </form>
@@ -86,6 +98,9 @@ export function GroupEventsPage() {
       {flattenedConflicts.length > 0 ? (
         <AppCard className="max-w-none border border-[#FECACA] bg-[#FFF1F2] dark:border-[#7F1D1D] dark:bg-[#3F1111]">
           <h3 className="text-lg font-semibold text-[#991B1B] dark:text-[#FECACA]">Detected Schedule Conflicts</h3>
+          <p className="text-sm text-[#991B1B] dark:text-[#FECACA] mb-2 italic">
+            Creating this event will notify members regardless of their current conflicts.
+          </p>
           <ul className="mt-3 space-y-2 text-sm text-[#991B1B] dark:text-[#FECACA]">
             {flattenedConflicts.map((item) => (
               <li key={item.key}>{item.text}</li>
@@ -132,6 +147,17 @@ export function GroupEventsPage() {
                     <p className="text-sm text-[#495057] dark:text-[#B0B0B0]">
                       Responses: {event.accepted_count} accepted, {event.rejected_count} rejected, {event.pending_count} pending
                     </p>
+
+                    {overridingRespondEventId === event.event_id && overridingRespondConflicts.length > 0 && (
+                      <div className="mt-3 p-3 rounded-lg border border-[#FECACA] bg-[#FFF1F2] dark:border-[#7F1D1D] dark:bg-[#3F1111] text-xs text-[#991B1B] dark:text-[#FECACA]">
+                        <p className="font-bold mb-1 underline">Conflicts with your schedule:</p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {overridingRespondConflicts.map((c, i) => (
+                            <li key={i}>{c.type} {c.conflicting_id} on {c.day} {c.start_time}-{c.end_time}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-3 lg:min-w-[220px]">
@@ -140,13 +166,15 @@ export function GroupEventsPage() {
                         <div className="rounded-lg border border-[#CED4DA]/60 dark:border-[#333333]/60 px-3 py-2 text-sm">
                           Your response: <span className="font-semibold capitalize">{event.my_response_status}</span>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col gap-2">
                           <button
                             type="button"
-                            className="flex-1 px-3 py-2 rounded-lg text-sm bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
-                            onClick={() => handleRespondToGroupEvent(event.event_id, 'accepted')}
+                            className={`flex-1 px-3 py-2 rounded-lg text-sm transition-colors text-white ${
+                              overridingRespondEventId === event.event_id ? 'bg-[#B91C1C] hover:bg-[#991B1B]' : 'bg-emerald-600 hover:bg-emerald-700'
+                            }`}
+                            onClick={() => handleRespondToGroupEvent(event.event_id, 'accepted', overridingRespondEventId === event.event_id)}
                           >
-                            Accept
+                            {overridingRespondEventId === event.event_id ? 'Accept Anyway (Override)' : 'Accept'}
                           </button>
                           <button
                             type="button"

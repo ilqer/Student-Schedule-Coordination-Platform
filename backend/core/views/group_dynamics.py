@@ -348,6 +348,7 @@ def create_group_event(request, group_id):
     raw_date = payload.get('date')
     raw_start_time = payload.get('start_time', payload.get('startTime'))
     raw_end_time = payload.get('end_time', payload.get('endTime'))
+    override_conflict = bool(payload.get('override_conflict', False))
 
     if not student_id:
         return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
@@ -391,34 +392,35 @@ def create_group_event(request, group_id):
                     if member_id == student_id:
                         organizer_conflicts = conflicts
 
-            if organizer_conflicts:
-                return JsonResponse(
-                    {
-                        'error': 'Group event conflicts with the organizer schedule.',
-                        'conflicts': organizer_conflicts,
-                        'member_conflicts': member_conflicts,
-                    },
-                    status=409,
-                )
+            if not override_conflict:
+                if organizer_conflicts:
+                    return JsonResponse(
+                        {
+                            'error': 'Group event conflicts with the organizer schedule.',
+                            'conflicts': organizer_conflicts,
+                            'member_conflicts': member_conflicts,
+                        },
+                        status=409,
+                    )
 
-            if member_conflicts:
-                return JsonResponse(
-                    {
-                        'error': 'Group event conflicts with one or more group members.',
-                        'member_conflicts': member_conflicts,
-                    },
-                    status=409,
-                )
+                if member_conflicts:
+                    return JsonResponse(
+                        {
+                            'error': 'Group event conflicts with one or more group members.',
+                            'member_conflicts': member_conflicts,
+                        },
+                        status=409,
+                    )
 
-            location_conflicts = _check_location_conflicts(cursor, event_date, start_time, end_time, location)
-            if location_conflicts:
-                return JsonResponse(
-                    {
-                        'error': 'Selected location conflicts with another course or event.',
-                        'location_conflicts': location_conflicts,
-                    },
-                    status=409,
-                )
+                location_conflicts = _check_location_conflicts(cursor, event_date, start_time, end_time, location)
+                if location_conflicts:
+                    return JsonResponse(
+                        {
+                            'error': 'Selected location conflicts with another course or event.',
+                            'location_conflicts': location_conflicts,
+                        },
+                        status=409,
+                    )
 
             cursor.execute(
                 QUERIES['create_group_event'],
@@ -469,6 +471,7 @@ def respond_to_group_event(request, group_id, event_id):
 
     student_id = _student_id(request, payload)
     response_status = str(payload.get('response_status', payload.get('status', ''))).strip().lower()
+    override_conflict = bool(payload.get('override_conflict', False))
     if not student_id:
         return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
     if response_status not in {'accepted', 'rejected'}:
@@ -487,7 +490,7 @@ def respond_to_group_event(request, group_id, event_id):
             if _fetch_one(cursor, 'event_invitation_exists', {'group_id': group_id, 'event_id': event_id, 'student_id': student_id}) is None:
                 return JsonResponse({'error': 'Invitation not found for this user.'}, status=404)
 
-            if response_status == 'accepted':
+            if response_status == 'accepted' and not override_conflict:
                 cursor.execute(QUERIES['group_event_details'], {'group_id': group_id, 'event_id': event_id})
                 row = cursor.fetchone()
                 if row is None:
