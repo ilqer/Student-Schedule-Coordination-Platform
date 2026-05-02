@@ -16,7 +16,6 @@ import {
   MessageSquare,
   CalendarPlus
 } from 'lucide-react';
-import { AppCard, FormField, TextInput } from '../ui';
 import { useGroupWorkspace } from './context';
 
 const navItems = [
