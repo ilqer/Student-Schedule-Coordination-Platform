@@ -7,6 +7,7 @@ export function GroupChatScreen() {
   const [groupName, setGroupName] = useState('');
   const [memberCount, setMemberCount] = useState(0);
   const [messages, setMessages] = useState([]);
+  const [userGroups, setUserGroups] = useState([]);
   const [error, setError] = useState(null);
   const [wsClient, setWsClient] = useState(null);
 
@@ -73,6 +74,20 @@ export function GroupChatScreen() {
     }
   }
 
+  async function fetchUserGroups() {
+    try {
+      const res = await fetch(`/api/chat/user-groups?student_id=${studentId}`);
+      if (res.ok) {
+        const { groups } = await res.json();
+        setUserGroups(groups);
+        return groups;
+      }
+    } catch (err) {
+      console.error('Failed to fetch user groups', err);
+    }
+    return [];
+  }
+
   useEffect(() => {
     async function loadData() {
       if (!studentId) {
@@ -81,28 +96,23 @@ export function GroupChatScreen() {
       }
 
       try {
-        const groupsRes = await fetch(`/api/groups?student_id=${studentId}`);
-        if (!groupsRes.ok) throw new Error('Failed to fetch groups');
-
-        const { groups } = await groupsRes.json();
+        const groups = await fetchUserGroups();
 
         let joinedGroup = null;
         if (groupId) {
-          joinedGroup = groups.find((g) => g.group_id === groupId);
-        } else {
-          joinedGroup = groups.find((g) => g.is_member);
+          joinedGroup = groups.find((g) => g.id === groupId);
+        } else if (groups.length > 0) {
+          joinedGroup = groups[0];
         }
 
-        if (!joinedGroup || !joinedGroup.is_member) {
-          setError('You are not a member of this group. Join or create a group to use the chat.');
+        if (!joinedGroup) {
+          setError('You are not a member of any group. Join or create a group to use the chat.');
           return;
         }
 
-        setGroupId(joinedGroup.group_id);
+        setGroupId(joinedGroup.id);
         setGroupName(joinedGroup.name);
-        setMemberCount(joinedGroup.member_count);
-
-        await fetchMessages(joinedGroup.group_id, 0, '', false);
+        setMemberCount(joinedGroup.memberCount);
       } catch (err) {
         console.error(err);
         setError('An error occurred while loading chat history.');
@@ -110,6 +120,27 @@ export function GroupChatScreen() {
     }
     loadData();
   }, [studentId]);
+
+  useEffect(() => {
+    if (groupId && studentId) {
+      setMessages([]);
+      setOffset(0);
+      setHasMore(true);
+      fetchMessages(groupId, 0, '', false);
+      
+      // Update URL without reloading
+      const url = new URL(window.location);
+      url.searchParams.set('group_id', groupId);
+      window.history.pushState({}, '', url);
+
+      // Find group details for header
+      const g = userGroups.find(ug => ug.id === groupId);
+      if (g) {
+        setGroupName(g.name);
+        setMemberCount(g.memberCount);
+      }
+    }
+  }, [groupId]);
 
   useEffect(() => {
     if (!groupId || !studentId) return;
@@ -133,6 +164,27 @@ export function GroupChatScreen() {
             isOwn: data.student_id === studentId,
           },
         ]);
+
+        // Update sidebar
+        setUserGroups((prev) => {
+          const updated = prev.map((g) => {
+            if (g.id === groupId) {
+              return {
+                ...g,
+                lastMessage: data.message,
+                lastSender: data.sender_name,
+                lastTimestamp: data.rawTimestamp,
+              };
+            }
+            return g;
+          });
+          // Sort by timestamp
+          return [...updated].sort((a, b) => {
+            if (!a.lastTimestamp) return 1;
+            if (!b.lastTimestamp) return -1;
+            return new Date(b.lastTimestamp) - new Date(a.lastTimestamp);
+          });
+        });
       } else if (data.action === 'message_edited') {
         setMessages((prev) => prev.map(msg =>
           msg.id === data.message_id ? { ...msg, text: data.content, isEdited: true } : msg
@@ -259,7 +311,7 @@ export function GroupChatScreen() {
     );
   }
 
-  if (!groupId) {
+  if (!groupId && userGroups.length === 0) {
     return (
       <CenteredPage>
         <AppCard>
@@ -284,6 +336,9 @@ export function GroupChatScreen() {
       searchMatchesCount={searchMatches.length}
       activeSearchIndex={searchMatches.length > 0 ? activeMatchIndex : -1}
       onNavigateSearch={handleNavigateSearch}
+      userGroups={userGroups}
+      onGroupClick={setGroupId}
+      activeGroupId={groupId}
     />
   );
 }
