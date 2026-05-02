@@ -68,7 +68,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                                 'type': 'chat_message',
                                 'action': 'message_edited',
                                 'message_id': msg_id,
-                                'content': new_content
+                                'content': new_content,
+                                'group_id': self.group_id
                             }
                         )
             elif action == 'delete_message':
@@ -81,7 +82,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                             {
                                 'type': 'chat_message',
                                 'action': 'message_deleted',
-                                'message_id': msg_id
+                                'message_id': msg_id,
+                                'group_id': self.group_id
                             }
                         )
         except Exception as e:
