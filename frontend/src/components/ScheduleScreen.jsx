@@ -65,10 +65,10 @@ export function ScheduleScreen() {
   const [personalEvents, setPersonalEvents] = useState([]);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [conflicts, setConflicts] = useState([]);
-  const [isScheduleLoading, setIsScheduleLoading] = useState(true);
+  const [_isScheduleLoading, setIsScheduleLoading] = useState(true);
   const [isCourseSearchLoading, setIsCourseSearchLoading] = useState(true);
   const [courseActionKey, setCourseActionKey] = useState('');
-  const [eventActionId, setEventActionId] = useState('');
+  const [_eventActionId, setEventActionId] = useState('');
   const [isEventSubmitting, setIsEventSubmitting] = useState(false);
   const [eventForm, setEventForm] = useState(eventFormDefaults);
   const [currentPage, setCurrentPage] = useState(1);

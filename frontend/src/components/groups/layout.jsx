@@ -41,6 +41,7 @@ function SidebarNav({ onNavigate }) {
         <h1 className="text-xl font-black text-blue-600 dark:text-blue-400 italic uppercase tracking-tighter">Bilkent Plan</h1>
       </div>
       <div className="space-y-1">
+        {/* eslint-disable-next-line no-unused-vars */}
         {navItems.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

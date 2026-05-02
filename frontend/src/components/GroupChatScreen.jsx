@@ -259,6 +259,7 @@ export function GroupChatScreen() {
       isCurrent = false;
       ws.close();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, studentId]);
 
   function handleSendMessage(text) {

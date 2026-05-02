@@ -4,7 +4,7 @@ import { AppCard } from '../ui';
 import { useGroupWorkspace } from './context';
 
 export function DashboardPage() {
-  const { groups, selectedGroup, pendingRequests, members, availabilityRows, adminCount, isSelectedGroupAdmin, handleDemoteSelf, handleLeave } = useGroupWorkspace();
+  const { groups, selectedGroup, pendingRequests, members, availabilityRows, isSelectedGroupAdmin, handleDemoteSelf, handleLeave } = useGroupWorkspace();
 
   const memberCount = selectedGroup ? members.length : 0;
 
