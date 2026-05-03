@@ -22,7 +22,7 @@ export function GroupSidebar({ groups, activeGroupId, onGroupClick }) {
         </Link>
         <h2 className="text-xl font-bold dark:text-white">Chats</h2>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto sidebar-scrollbar">
         {groups.map((group) => (
           <button
             key={group.id}
