@@ -35,7 +35,7 @@ function SidebarNav({ onNavigate }) {
   const pendingCount = pendingRequests.length;
 
   return (
-    <nav className="flex-1 space-y-1 px-4 py-6 overflow-y-auto">
+    <nav className="flex-1 space-y-1 px-4 py-6 overflow-y-auto sidebar-scrollbar">
       <div className="mb-8 px-4">
         <h1 className="text-xl font-black text-blue-600 dark:text-blue-400 italic uppercase tracking-tighter">Bilkent Plan</h1>
       </div>
@@ -82,20 +82,22 @@ export function GroupSidebarLayout({ children }) {
     navigate('/');
   }
 
+  const userInitials = (sessionStorage.getItem('student_name') || studentId || '??').substring(0, 2).toUpperCase();
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#121212] flex overflow-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 bg-white dark:bg-[#1E1E1E] border-r border-gray-200 dark:border-[#333333] flex-col h-screen sticky top-0">
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
+      <aside className="hidden lg:flex w-64 bg-white dark:bg-[#1E1E1E] border-r border-gray-200 dark:border-[#333333] flex-col h-screen sticky top-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-h-0">
           <SidebarNav />
         </div>
 
         {/* User Info / Group Selector at Bottom */}
-        <div className="p-4 border-t border-gray-200 dark:border-[#333333] bg-gray-50 dark:bg-[#161616] space-y-4">
+        <div className="p-4 border-t border-gray-200 dark:border-[#333333] bg-gray-50 dark:bg-[#161616] space-y-4 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.05)]">
           <div>
             <div className="flex items-center gap-2 px-1 mb-3">
               <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-md shadow-blue-600/20">
-                {(sessionStorage.getItem('student_name') || studentId || '??').substring(0, 2).toUpperCase()}
+                {userInitials}
               </div>
               <div className="min-w-0">
                 <div className="font-bold text-[13px] text-gray-900 dark:text-white truncate leading-tight">
@@ -112,7 +114,7 @@ export function GroupSidebarLayout({ children }) {
                 onChange={(event) => setSelectedGroupId(event.target.value)}
               >
                 <option value="">Group Selector...</option>
-                {groups.map((group) => (
+                {groups.filter((g) => g.is_member).map((group) => (
                   <option key={group.group_id} value={group.group_id}>
                     {group.name}
                   </option>

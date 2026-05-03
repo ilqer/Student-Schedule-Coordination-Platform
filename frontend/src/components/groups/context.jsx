@@ -156,7 +156,7 @@ export function GroupWorkspaceProvider({ children }) {
       const data = await apiGet(`/api/groups?${params.toString()}`, studentId);
       setGroups(data.groups || []);
       setCategories(data.categories || []);
-      if (selectedGroupId && !(data.groups || []).some((group) => group.group_id === selectedGroupId)) {
+      if (selectedGroupId && !(data.groups || []).some((group) => group.group_id === selectedGroupId && group.is_member)) {
         setSelectedGroupId('');
         setMembers([]);
         setPendingRequests([]);

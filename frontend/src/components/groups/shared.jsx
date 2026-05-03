@@ -1,4 +1,3 @@
-import { useGroupWorkspace } from './context';
 
 export function AvailabilityResultsTable({ rows }) {
   return (
