@@ -26,6 +26,7 @@ from core.views import (
     group_report,
     update_course,
     update_event,
+    update_group_metadata,
 )
 from core.views.chat import fetch_messages, list_user_groups
 
@@ -44,6 +45,7 @@ urlpatterns = [
     path('api/groups', list_groups),
     path('api/groups/create', create_group),
     path('api/groups/<str:group_id>/join-requests', send_join_request),
+    path('api/groups/<str:group_id>/update', update_group_metadata),
     path('api/groups/<str:group_id>/join-requests/pending', list_pending_join_requests),
     path('api/groups/<str:group_id>/join-requests/<str:request_id>/decide', decide_join_request),
     path('api/groups/<str:group_id>/members', list_group_members),

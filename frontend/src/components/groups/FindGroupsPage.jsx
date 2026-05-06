@@ -11,6 +11,11 @@ export function FindGroupsPage() {
     setSelectedGroupId,
     handleJoin,
     handleLeave,
+    selectedGroup,
+    isSelectedGroupAdmin,
+    groupSettingsForm,
+    updateGroupSettingsForm,
+    handleUpdateGroupMetadata,
   } = useGroupWorkspace();
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -159,6 +164,11 @@ export function FindGroupsPage() {
                   {group.description || 'No description provided.'}
                 </p>
 
+                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                  <span className="font-semibold">Admins:</span>{' '}
+                  {group.admin_summary || 'No admin listed'}
+                </p>
+
                 <div className="flex items-center gap-5 pt-1">
                    <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
                       <Users size={16} className="text-blue-500" />
@@ -210,6 +220,41 @@ export function FindGroupsPage() {
           </div>
         )}
       </div>
+
+      {selectedGroup && isSelectedGroupAdmin && (
+        <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl border border-gray-200 dark:border-[#333333] p-6 shadow-sm">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Edit Group Details</h2>
+          <form className="space-y-4" onSubmit={handleUpdateGroupMetadata}>
+            <input
+              type="text"
+              value={groupSettingsForm.name}
+              onChange={(event) => updateGroupSettingsForm('name', event.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-[#333333] bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Group name"
+              required
+            />
+            <input
+              type="text"
+              value={groupSettingsForm.category}
+              onChange={(event) => updateGroupSettingsForm('category', event.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-[#333333] bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Category"
+            />
+            <textarea
+              value={groupSettingsForm.description}
+              onChange={(event) => updateGroupSettingsForm('description', event.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-[#333333] bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-28"
+              placeholder="Description"
+            />
+            <button
+              type="submit"
+              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all"
+            >
+              Save Group Details
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

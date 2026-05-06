@@ -1,10 +1,15 @@
 import json
+import re
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import connection, transaction
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
+
+
+VALID_EMAIL_DOMAINS = {'bilkent.edu.tr', 'ug.bilkent.edu.tr', 'alumni.bilkent.edu.tr'}
+STUDENT_ID_PATTERN = re.compile(r'^\d{8}$')
 
 
 def _json_body(request):
@@ -36,6 +41,13 @@ def register_student(request):
 
     if len(password) < 6 or len(password) > 18:
         return JsonResponse({'error': 'Password must be between 6 and 18 characters.'}, status=400)
+
+    email_parts = email.split('@')
+    if len(email_parts) != 2 or email_parts[1] not in VALID_EMAIL_DOMAINS:
+        return JsonResponse({'error': 'Please use a valid Bilkent email address.'}, status=400)
+
+    if STUDENT_ID_PATTERN.fullmatch(student_id) is None:
+        return JsonResponse({'error': 'Student ID must be exactly 8 digits.'}, status=400)
 
     password_hash = make_password(password)
 

@@ -50,6 +50,26 @@ function apiPost(url, studentId, payload) {
   });
 }
 
+function apiPut(url, studentId, payload) {
+  return fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Student-Id': studentId,
+    },
+    body: JSON.stringify(payload),
+  }).then(async (response) => {
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(body.error || 'Request failed.');
+      error.body = body;
+      error.status = response.status;
+      throw error;
+    }
+    return body;
+  });
+}
+
 const GroupWorkspaceContext = createContext(null);
 
 export function GroupWorkspaceProvider({ children }) {
@@ -107,6 +127,12 @@ export function GroupWorkspaceProvider({ children }) {
     location: '',
   });
 
+  const [groupSettingsForm, setGroupSettingsForm] = useState({
+    name: '',
+    category: '',
+    description: '',
+  });
+
   const selectedGroup = useMemo(
     () => groups.find((group) => group.group_id === selectedGroupId) || null,
     [groups, selectedGroupId],
@@ -133,6 +159,10 @@ export function GroupWorkspaceProvider({ children }) {
 
   function updateGroupEventForm(field, value) {
     setGroupEventForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function updateGroupSettingsForm(field, value) {
+    setGroupSettingsForm((current) => ({ ...current, [field]: value }));
   }
 
   async function loadGroups() {
@@ -252,6 +282,18 @@ export function GroupWorkspaceProvider({ children }) {
     loadGroupEvents(selectedGroupId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedGroupId]);
+
+  useEffect(() => {
+    if (!selectedGroup) {
+      setGroupSettingsForm({ name: '', category: '', description: '' });
+      return;
+    }
+    setGroupSettingsForm({
+      name: selectedGroup.name || '',
+      category: selectedGroup.category || '',
+      description: selectedGroup.description || '',
+    });
+  }, [selectedGroup]);
 
   async function handleCreateGroup(event) {
     event.preventDefault();
@@ -455,6 +497,30 @@ export function GroupWorkspaceProvider({ children }) {
     }
   }
 
+  async function handleUpdateGroupMetadata(event) {
+    event.preventDefault();
+    if (!selectedGroupId) {
+      setMessage('Select a group first.');
+      return;
+    }
+    if (!groupSettingsForm.name.trim()) {
+      setMessage('Group name is required.');
+      return;
+    }
+
+    try {
+      await apiPut(`/api/groups/${selectedGroupId}/update`, studentId, {
+        name: groupSettingsForm.name.trim(),
+        category: groupSettingsForm.category.trim(),
+        description: groupSettingsForm.description.trim(),
+      });
+      setMessage('Group details updated.');
+      await loadGroups();
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
   const value = {
     DAY_OPTIONS,
     SORT_OPTIONS,
@@ -480,11 +546,13 @@ export function GroupWorkspaceProvider({ children }) {
     filters,
     availabilityForm,
     groupEventForm,
+    groupSettingsForm,
     isSelectedGroupAdmin,
     updateCreateForm,
     updateFilter,
     updateAvailabilityForm,
     updateGroupEventForm,
+    updateGroupSettingsForm,
     handleCreateGroup,
     handleJoin,
     handleLeave,
@@ -495,6 +563,7 @@ export function GroupWorkspaceProvider({ children }) {
     handleLoadAvailability,
     handleCreateGroupEvent,
     handleRespondToGroupEvent,
+    handleUpdateGroupMetadata,
     adminCount,
   };
 

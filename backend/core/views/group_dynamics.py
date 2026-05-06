@@ -595,11 +595,61 @@ def list_groups(request):
             'description': row[3] or '',
             'member_count': row[4],
             'latest_joined_at': row[5].isoformat() if row[5] else None,
-            'is_member': row[6],
-            'has_pending_request': row[7],
+            'admin_summary': row[6] or '',
+            'is_member': row[7],
+            'has_pending_request': row[8],
         })
 
     return JsonResponse({'groups': groups, 'categories': categories})
+
+
+@csrf_exempt
+@require_http_methods(['PUT'])
+def update_group_metadata(request, group_id):
+    payload = _json_body(request)
+    if payload is None:
+        return JsonResponse({'error': 'Invalid JSON body.'}, status=400)
+
+    acting_student_id = _student_id(request, payload)
+    if not acting_student_id:
+        return JsonResponse({'error': 'Missing student_id (X-Student-Id header or payload).'}, status=400)
+
+    name = (payload.get('name') or '').strip()
+    category = (payload.get('category') or '').strip()
+    description = (payload.get('description') or '').strip()
+
+    if not name:
+        return JsonResponse({'error': 'Group name is required.'}, status=400)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            if not _student_exists(cursor, acting_student_id):
+                return JsonResponse({'error': 'Acting student not found.'}, status=404)
+            if not _group_exists(cursor, group_id):
+                return JsonResponse({'error': 'Group not found.'}, status=404)
+            if _fetch_one(cursor, 'is_group_admin', {'group_id': group_id, 'student_id': acting_student_id}) is None:
+                return JsonResponse({'error': 'Only group admins can update group metadata.'}, status=403)
+
+            cursor.execute(
+                QUERIES['update_group_metadata'],
+                {
+                    'group_id': group_id,
+                    'name': name,
+                    'category': category,
+                    'description': description,
+                },
+            )
+
+    return JsonResponse(
+        {
+            'status': 'updated',
+            'group_id': group_id,
+            'name': name,
+            'category': category,
+            'description': description,
+        },
+        status=200,
+    )
 
 
 @csrf_exempt
