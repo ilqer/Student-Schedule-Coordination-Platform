@@ -122,6 +122,13 @@ SELECT
     g.description,
     COUNT(DISTINCT gm.student_id) AS member_count,
     MAX(gm.joined_at) AS latest_joined_at,
+    COALESCE(
+        STRING_AGG(
+            DISTINCT (admin_s.name || ' (' || admin_s.student_id || ', ' || admin_s.email || ')'),
+            ' | '
+        ) FILTER (WHERE admin_s.student_id IS NOT NULL),
+        ''
+    ) AS admin_summary,
     EXISTS (
         SELECT 1
         FROM group_member gm2
@@ -138,6 +145,10 @@ SELECT
 FROM "group" g
 LEFT JOIN group_member gm
   ON gm.group_id = g.group_id
+LEFT JOIN admin_member am
+  ON am.group_id = g.group_id
+LEFT JOIN student admin_s
+  ON admin_s.student_id = am.student_id
 WHERE (
     %(name)s = '' OR g.name ILIKE '%%' || %(name)s || '%%'
 ) AND (
@@ -161,6 +172,14 @@ ORDER BY
     CASE WHEN %(sort_by)s = 'member_count_desc' THEN COUNT(DISTINCT gm.student_id) END DESC,
     CASE WHEN %(sort_by)s = 'recent_activity_desc' THEN MAX(gm.joined_at) END DESC NULLS LAST,
     g.name ASC;
+
+-- name: update_group_metadata
+UPDATE "group"
+SET
+    name = %(name)s,
+    category = %(category)s,
+    description = %(description)s
+WHERE group_id = %(group_id)s;
 
 -- name: list_group_categories
 SELECT DISTINCT category

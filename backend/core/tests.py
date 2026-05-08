@@ -18,6 +18,7 @@ class GroupDynamicsApiTests(TestCase):
             init_dir / '001_init_schema.sql',
             init_dir / '002_creator_trigger.sql',
             init_dir / '003_join_request_trigger.sql',
+            init_dir / '004_views.sql',
         ]
 
         with connection.cursor() as cursor:
@@ -540,6 +541,21 @@ class GroupDynamicsApiTests(TestCase):
         )
         self.assertEqual(login_response.status_code, 200)
         self.assertEqual(login_response.json()['student_id'], '22000999')
+
+    def test_register_rejects_invalid_email_and_student_id(self):
+        response = self.client.post(
+            '/api/auth/register',
+            data=json.dumps(
+                {
+                    'student_id': 'abc123',
+                    'email': 'new.user@gmail.com',
+                    'name': 'New User',
+                    'password': 'test-password',
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_login_invalid_password(self):
         with connection.cursor() as cursor:
